@@ -25,6 +25,7 @@ wallets/
 *.sqlite3
 outputs/
 reports/
+.pytest_cache/
 
 # IDE & OS
 .vscode/
