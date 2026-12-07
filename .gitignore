@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+ENV/
+
+# Secrets & Environment
+.env
+.env.local
+*.pem
+*.key
+
+# Bittensor wallets (NEVER commit keys)
+wallets/
+.bittensor/
+
+# Database & Outputs
+*.db
+*.sqlite
+*.sqlite3
+outputs/
+reports/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
