@@ -1,4 +1,4 @@
-"""Pydantic v2 data contracts for SubMesh workflows and execution telemetry."""
+"""Pydantic v2 data contracts for SubMesh Evidence-to-Action workflows and telemetry."""
 
 from __future__ import annotations
 
@@ -8,24 +8,29 @@ from pydantic import BaseModel, Field
 
 
 class CampaignRequest(BaseModel):
-    """User input defining the product or business campaign request."""
+    """User input defining an Evidence-to-Action intelligence & strategy request."""
 
     business_name: str = Field(..., min_length=2, description="Product or business name")
-    prompt: str = Field(..., min_length=10, description="Goal, product description, and target market")
+    prompt: str = Field(..., min_length=10, description="Goal, product description, and challenge")
     target_audience: str = Field(default="Early adopters & tech-savvy founders")
     budget_note: str = Field(default="Lean startup launch")
+    execution_mode: Literal["live", "demo"] = Field(
+        default="live",
+        description="Explicitly choose Live Bittensor mode or offline Demo Simulation mode",
+    )
     primary_llm_subnet: Literal["chutes", "nineteen"] = Field(default="chutes")
     enable_arena: bool = Field(default=True, description="Run SN64 vs SN19 side-by-side comparison")
-    enable_visuals: bool = Field(default=True, description="Generate campaign hero visual")
+    enable_visuals: bool = Field(default=True, description="Generate hero visual via Corcel SN18")
     timeout_seconds: float = Field(default=35.0, ge=5.0, le=120.0)
 
 
 class SearchSignal(BaseModel):
-    """Normalized real-time intelligence item retrieved from Subnet 22."""
+    """Normalized real-time evidence item retrieved from Subnet 22 (DeSearch)."""
 
     source: Literal["web", "x", "reddit"] = "web"
     title: str
     url: str = ""
+    published_at: str = ""
     snippet: str
 
 
@@ -39,6 +44,8 @@ class SubnetTelemetry(BaseModel):
     latency_ms: float
     status: Literal["live", "fallback_live", "simulated", "error"]
     routing_path: Literal["primary", "fallback", "arena", "discovery"]
+    cost_usd: float | None = None
+    tokens_used: int | None = None
     detail: str = ""
     timestamp: str = Field(
         default_factory=lambda: datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
@@ -46,7 +53,7 @@ class SubnetTelemetry(BaseModel):
 
 
 class CampaignBrief(BaseModel):
-    """Structured campaign strategy synthesized from live intelligence."""
+    """Structured Evidence-to-Action strategy brief."""
 
     executive_summary: str
     market_opportunities: list[str] = Field(default_factory=list)
@@ -56,11 +63,24 @@ class CampaignBrief(BaseModel):
     social_posts: list[str] = Field(default_factory=list)
     ad_angles: list[str] = Field(default_factory=list)
     seven_day_plan: list[str] = Field(default_factory=list)
+    cited_urls: list[str] = Field(default_factory=list)
     image_prompt: str
 
 
+class ArenaStrategyScore(BaseModel):
+    """Transparent, rule-based quality breakdown for an Arena strategy output."""
+
+    evidence_support: float = Field(..., ge=0.0, le=30.0)
+    problem_solving: float = Field(..., ge=0.0, le=25.0)
+    actionability: float = Field(..., ge=0.0, le=20.0)
+    audience_fit: float = Field(..., ge=0.0, le=15.0)
+    originality: float = Field(..., ge=0.0, le=10.0)
+    total_score: float = Field(..., ge=0.0, le=100.0)
+    rationale: str = ""
+
+
 class ArenaComparison(BaseModel):
-    """Side-by-side output comparison across two distinct inference subnets."""
+    """Side-by-side strategy evaluation across two distinct inference subnets."""
 
     task_label: str
     primary_subnet: str
@@ -69,12 +89,15 @@ class ArenaComparison(BaseModel):
     primary_latency_ms: float
     primary_status: str
     primary_output: str
+    primary_score: ArenaStrategyScore | None = None
     secondary_subnet: str
     secondary_netuid: int
     secondary_model: str
     secondary_latency_ms: float
     secondary_status: str
     secondary_output: str
+    secondary_score: ArenaStrategyScore | None = None
+    recommended_winner: str = ""
 
 
 class VisualAsset(BaseModel):
@@ -92,9 +115,11 @@ class SubMeshRunResult(BaseModel):
 
     request: CampaignRequest
     signals: list[SearchSignal] = Field(default_factory=list)
-    brief: CampaignBrief
+    brief: CampaignBrief | None = None
     arena: ArenaComparison | None = None
     visual: VisualAsset | None = None
     telemetry: list[SubnetTelemetry] = Field(default_factory=list)
+    errors: list[str] = Field(default_factory=list)
     total_latency_ms: float = 0.0
+    total_cost_usd: float = 0.0
     distinct_live_netuids: list[int] = Field(default_factory=list)

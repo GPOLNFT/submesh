@@ -1,4 +1,4 @@
-"""SubMesh — Decentralized Multi-Subnet Intelligence & Campaign Command Center."""
+"""SubMesh — Decentralized Market Intelligence & Decision Engine (Command Center)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import pandas as pd
 import streamlit as st
 
 from config import SUBNET_REGISTRY, get_api_key
-from pipeline.report import render_html_report, render_markdown_report
+from pipeline.report import render_html_report, render_markdown_report, render_pdf_report
 from pipeline.schemas import CampaignRequest, SubMeshRunResult
 from pipeline.workflow import run_submesh_pipeline
 from subnets.gamma_discovery import (
@@ -17,7 +17,7 @@ from subnets.gamma_discovery import (
 )
 
 st.set_page_config(
-    page_title="SubMesh — Bittensor Command Center",
+    page_title="SubMesh — Decentralized Intelligence Engine",
     page_icon="🕸️",
     layout="wide",
 )
@@ -25,58 +25,66 @@ st.set_page_config(
 CUSTOM_CSS = """
 <style>
 .stApp {
-    background: radial-gradient(circle at 15% 10%, rgba(139, 92, 246, 0.14), transparent 35%),
-                radial-gradient(circle at 85% 15%, rgba(56, 189, 248, 0.10), transparent 35%),
-                #0B0F19;
+    background: radial-gradient(circle at 12% 8%, rgba(37, 217, 206, 0.09), transparent 32%),
+                radial-gradient(circle at 88% 12%, rgba(152, 117, 245, 0.11), transparent 34%),
+                #10151F;
 }
 .submesh-hero {
-    background: linear-gradient(135deg, rgba(22, 30, 52, 0.92), rgba(15, 21, 38, 0.96));
-    border: 1px solid rgba(139, 92, 246, 0.28);
-    border-radius: 16px;
-    padding: 20px 24px;
-    margin-bottom: 18px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    background: linear-gradient(135deg, #172434 0%, #121A28 100%);
+    border: 1px solid rgba(37, 217, 206, 0.25);
+    border-radius: 14px;
+    padding: 18px 24px;
+    margin-bottom: 16px;
 }
 .submesh-hero h1 {
     margin: 0;
-    font-size: 1.85rem;
-    background: linear-gradient(90deg, #F8FAFC, #C4B5FD, #7DD3FC);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
+    font-size: 1.75rem;
+    color: #F8FAFC;
+    letter-spacing: -0.02em;
+}
+.submesh-badge {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #25D9CE;
+    border: 1px solid rgba(37, 217, 206, 0.4);
+    background: rgba(37, 217, 206, 0.08);
+    border-radius: 999px;
+    padding: 2px 10px;
+    margin-bottom: 6px;
 }
 .submesh-hero p {
     margin: 6px 0 0 0;
     color: #94A3B8;
-    font-size: 0.95rem;
+    font-size: 0.94rem;
 }
 .kpi-card {
-    background: rgba(18, 24, 41, 0.88);
+    background: #172434;
     border: 1px solid rgba(148, 163, 184, 0.16);
-    border-radius: 14px;
+    border-radius: 12px;
     padding: 14px 16px;
-    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22);
 }
 .kpi-label {
     color: #94A3B8;
-    font-size: 0.78rem;
+    font-size: 0.75rem;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.06em;
 }
 .kpi-value {
     color: #F8FAFC;
-    font-size: 1.5rem;
+    font-size: 1.45rem;
     font-weight: 700;
     margin-top: 4px;
 }
 .kpi-sub {
-    color: #38BDF8;
-    font-size: 0.8rem;
+    color: #25D9CE;
+    font-size: 0.78rem;
     margin-top: 2px;
 }
 .routing-card {
-    background: rgba(15, 21, 38, 0.92);
-    border: 1px solid rgba(139, 92, 246, 0.25);
-    border-radius: 16px;
+    background: #141C2B;
+    border: 1px solid rgba(152, 117, 245, 0.28);
+    border-radius: 14px;
     padding: 16px 20px;
     margin: 12px 0 18px 0;
 }
@@ -86,12 +94,12 @@ CUSTOM_CSS = """
     align-items: center;
     padding: 8px 10px;
     margin-bottom: 6px;
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(148, 163, 184, 0.1);
-    font-size: 0.84rem;
+    border-radius: 8px;
+    background: rgba(23, 36, 52, 0.7);
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    font-size: 0.83rem;
 }
-.dot-live { color: #34D399; font-weight: 600; }
+.dot-live { color: #25D9CE; font-weight: 600; }
 .dot-demo { color: #94A3B8; font-weight: 500; }
 </style>
 """
@@ -102,14 +110,14 @@ def _inject_styles() -> None:
 
 
 def _collect_runtime_keys() -> dict[str, str]:
-    """Render sidebar subnet key inputs and live health status."""
+    """Render sidebar subnet key inputs and live health indicators."""
     st.sidebar.markdown("### SubMesh Console")
-    st.sidebar.caption("Session keys stay in memory only. Leave blank to preview in Demo Simulation Mode.")
+    st.sidebar.caption("Session keys stay in memory only. Never persisted to disk or git.")
 
     overrides: dict[str, str] = {}
     for spec in SUBNET_REGISTRY.values():
         has_env = bool(get_api_key(spec.env_key))
-        badge = "🟢 Ready" if has_env else "⚪ Demo"
+        badge = "🟢 Key Set" if has_env else "⚪ Empty"
         val = st.sidebar.text_input(
             f"SN{spec.netuid} · {spec.name} ({badge})",
             type="password",
@@ -120,22 +128,22 @@ def _collect_runtime_keys() -> dict[str, str]:
             overrides[spec.env_key] = val.strip()
 
     has_tao = bool(get_api_key("TAOSTATS_API_KEY"))
-    tao_badge = "🟢 Ready" if has_tao else "⚪ Optional"
+    tao_badge = "🟢 Key Set" if has_tao else "⚪ Optional"
     tao_val = st.sidebar.text_input(
         f"Taostats Gamma API ({tao_badge})",
         type="password",
         key="key_TAOSTATS_API_KEY",
-        help="Free API key from https://taostats.io/pro/ for on-chain Gamma service discovery.",
+        help="Free API key from https://taostats.io/pro/ for Gamma service discovery.",
     )
     if tao_val.strip():
         overrides["TAOSTATS_API_KEY"] = tao_val.strip()
 
     st.sidebar.markdown("---")
-    st.sidebar.markdown("#### Subnet Health")
+    st.sidebar.markdown("#### Subnet Network")
     for spec in SUBNET_REGISTRY.values():
         configured = bool(get_api_key(spec.env_key, overrides))
         cls = "dot-live" if configured else "dot-demo"
-        label = "● Live Key" if configured else "○ Demo Mode"
+        label = "● Configured" if configured else "○ No Key"
         st.sidebar.markdown(
             f'<div class="health-row"><span><strong>SN{spec.netuid}</strong> {html.escape(spec.name)}</span>'
             f'<span class="{cls}">{label}</span></div>',
@@ -146,30 +154,24 @@ def _collect_runtime_keys() -> dict[str, str]:
 
 
 def _render_kpi_strip(result: SubMeshRunResult | None) -> None:
-    """Render top 4 glass KPI cards reflecting real execution telemetry."""
+    """Render top 4 KPI cards reflecting real execution telemetry and cost."""
     if not result:
-        runtime_val, runtime_sub = "Ready", "Awaiting workflow run"
-        live_val, live_sub = "0 / 4", "Configure keys or run Demo"
-        calls_val, calls_sub = "0", "Telemetry ledger empty"
-        route_val, route_sub = "Auto-Failover", "SN64 ↔ SN19 armed"
+        cards = [
+            ("Subnet Integrations", "04", "SN22 · SN64 · SN19 · SN18"),
+            ("Live Subnets Verified", "—", "Run Live or Demo mode"),
+            ("Average / Total Runtime", "—", "Awaiting execution"),
+            ("Execution Cost", "$—", "Tracked per run"),
+        ]
     else:
         failovers = sum(1 for t in result.telemetry if t.routing_path == "fallback")
         live_cnt = len(result.distinct_live_netuids)
-        runtime_val = f"{result.total_latency_ms:.0f} ms"
-        runtime_sub = "End-to-end execution"
-        live_val = f"{live_cnt} / 4"
-        live_sub = ", ".join(f"SN{n}" for n in result.distinct_live_netuids) or "Demo Simulation Mode"
-        calls_val = str(len(result.telemetry))
-        calls_sub = "Verified telemetry records"
-        route_val = f"{failovers} Failovers" if failovers else "Primary Clean"
-        route_sub = "Fallback triggered" if failovers else "0 errors on primary path"
+        cards = [
+            ("Execution Mode", result.request.execution_mode.upper(), f"{len(result.telemetry)} calls logged"),
+            ("Live Subnets Verified", f"{live_cnt} / 4", ", ".join(f"SN{n}" for n in result.distinct_live_netuids) or "0 live subnets"),
+            ("Total Runtime", f"{result.total_latency_ms:.0f} ms", f"{failovers} failover(s) triggered"),
+            ("Execution Cost", f"${result.total_cost_usd:.4f}", "Recorded API metadata"),
+        ]
 
-    cards = [
-        ("Total Runtime", runtime_val, runtime_sub),
-        ("Distinct Live Subnets", live_val, live_sub),
-        ("Subnet Calls Logged", calls_val, calls_sub),
-        ("Routing Health", route_val, route_sub),
-    ]
     cols = st.columns(4)
     for col, (lbl, val, sub) in zip(cols, cards):
         col.markdown(
@@ -181,17 +183,17 @@ def _render_kpi_strip(result: SubMeshRunResult | None) -> None:
 
 
 def _render_routing_map(result: SubMeshRunResult) -> None:
-    """Render a glowing SVG multi-subnet routing map reflecting the actual run path."""
+    """Render SVG Multi-Subnet Routing Map reflecting actual primary/fallback/error states."""
     used_fallback = any(t.routing_path == "fallback" for t in result.telemetry)
     primary_netuid = 64 if result.request.primary_llm_subnet == "chutes" else 19
     fallback_netuid = 19 if primary_netuid == 64 else 64
-    primary_color = "#EF4444" if used_fallback else "#8B5CF6"
+    primary_color = "#EF4444" if used_fallback else "#9875F5"
     fallback_color = "#F59E0B" if used_fallback else "#334155"
     fallback_width = "3.5" if used_fallback else "1.5"
     route_caption = (
-        f"● Live Routing Map — Automatic Failover Activated (SN{primary_netuid} → SN{fallback_netuid})"
+        f"● Routing Map — Automatic Failover Executed (SN{primary_netuid} → SN{fallback_netuid})"
         if used_fallback
-        else f"● Live Routing Map — Primary Path Healthy (SN22 → SN{primary_netuid} → Visual/Export)"
+        else f"● Routing Map — Primary Path ({result.request.execution_mode.upper()} Mode)"
     )
 
     svg = f"""
@@ -199,67 +201,65 @@ def _render_routing_map(result: SubMeshRunResult) -> None:
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
         <span style="font-weight:600;color:#E2E8F0;">{html.escape(route_caption)}</span>
         <span style="font-size:0.8rem;color:#94A3B8;">
-          <span style="color:#8B5CF6;">● Primary</span> &nbsp;
-          <span style="color:#38BDF8;">● Arena</span> &nbsp;
+          <span style="color:#9875F5;">● Primary</span> &nbsp;
+          <span style="color:#25D9CE;">● Evidence</span> &nbsp;
           <span style="color:#F59E0B;">● Fallback</span>
         </span>
       </div>
       <svg viewBox="0 0 920 175" width="100%" height="175" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <linearGradient id="gMain" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stop-color="#38BDF8"/>
-            <stop offset="100%" stop-color="#8B5CF6"/>
-          </linearGradient>
-        </defs>
-        <!-- Flow Paths -->
-        <path d="M 140 88 C 190 88, 195 88, 240 88" stroke="#38BDF8" stroke-width="3" fill="none"/>
+        <path d="M 140 88 C 190 88, 195 88, 240 88" stroke="#25D9CE" stroke-width="3" fill="none"/>
         <path d="M 390 88 C 440 88, 445 48, 495 48" stroke="{primary_color}" stroke-width="3.5" fill="none"/>
         <path d="M 390 88 C 440 88, 445 132, 495 132" stroke="{fallback_color}" stroke-width="{fallback_width}" stroke-dasharray="6,4" fill="none"/>
         <path d="M 655 48 C 705 48, 705 88, 750 88" stroke="{primary_color}" stroke-width="3" fill="none"/>
         <path d="M 655 132 C 705 132, 705 88, 750 88" stroke="{fallback_color}" stroke-width="{fallback_width}" fill="none"/>
 
-        <!-- Node 1: Prompt Intake -->
-        <rect x="15" y="56" width="125" height="64" rx="12" fill="#131B2E" stroke="#38BDF8" stroke-width="1.5"/>
-        <text x="77" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">Prompt Intake</text>
+        <rect x="15" y="56" width="125" height="64" rx="12" fill="#172434" stroke="#25D9CE" stroke-width="1.5"/>
+        <text x="77" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">Decision Prompt</text>
         <text x="77" y="103" fill="#94A3B8" font-size="11" text-anchor="middle">{html.escape(result.request.business_name[:16])}</text>
 
-        <!-- Node 2: SN22 -->
-        <rect x="240" y="56" width="150" height="64" rx="12" fill="#131B2E" stroke="#38BDF8" stroke-width="1.5"/>
+        <rect x="240" y="56" width="150" height="64" rx="12" fill="#172434" stroke="#25D9CE" stroke-width="1.5"/>
         <text x="315" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN22 · DeSearch</text>
-        <text x="315" y="103" fill="#38BDF8" font-size="11" text-anchor="middle">Live Web/X/Reddit</text>
+        <text x="315" y="103" fill="#25D9CE" font-size="11" text-anchor="middle">Live Web/X/Reddit</text>
 
-        <!-- Node 3A: Primary LLM -->
-        <rect x="495" y="16" width="160" height="62" rx="12" fill="#161D35" stroke="{primary_color}" stroke-width="1.8"/>
+        <rect x="495" y="16" width="160" height="62" rx="12" fill="#172434" stroke="{primary_color}" stroke-width="1.8"/>
         <text x="575" y="42" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN{primary_netuid} · Primary</text>
         <text x="575" y="61" fill="#C4B5FD" font-size="11" text-anchor="middle">Strategy Synthesis</text>
 
-        <!-- Node 3B: Secondary / Fallback / Arena -->
-        <rect x="495" y="100" width="160" height="62" rx="12" fill="#131B2E" stroke="{fallback_color}" stroke-width="1.5"/>
+        <rect x="495" y="100" width="160" height="62" rx="12" fill="#172434" stroke="{fallback_color}" stroke-width="1.5"/>
         <text x="575" y="126" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN{fallback_netuid} · Standby</text>
         <text x="575" y="145" fill="#FBBF24" font-size="11" text-anchor="middle">Failover / Arena</text>
 
-        <!-- Node 4: Visual + Deliver -->
-        <rect x="750" y="56" width="155" height="64" rx="12" fill="#131B2E" stroke="#34D399" stroke-width="1.5"/>
-        <text x="827" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN18 &amp; Deliver ✓</text>
-        <text x="827" y="103" fill="#34D399" font-size="11" text-anchor="middle">Visual + Brief Export</text>
+        <rect x="750" y="56" width="155" height="64" rx="12" fill="#172434" stroke="#25D9CE" stroke-width="1.5"/>
+        <text x="827" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN18 &amp; Report ✓</text>
+        <text x="827" y="103" fill="#25D9CE" font-size="11" text-anchor="middle">Visual + PDF/HTML</text>
       </svg>
     </div>
     """
     st.markdown(svg, unsafe_allow_html=True)
 
 
-def _render_campaign_studio(runtime_keys: dict[str, str]) -> None:
-    """Render the primary campaign prompt form and synthesized output view."""
-    with st.expander("Routing & Execution Settings", expanded=False):
-        col_r1, col_r2, col_r3, col_r4 = st.columns(4)
-        primary_subnet = col_r1.selectbox(
-            "Primary Inference Subnet",
+def _render_intelligence_studio(runtime_keys: dict[str, str]) -> None:
+    """Render the primary Evidence-to-Action input form and output view."""
+    any_live_key = any(bool(get_api_key(s.env_key, runtime_keys)) for s in SUBNET_REGISTRY.values())
+    default_mode_idx = 0 if any_live_key else 1
+
+    with st.expander("Routing & Execution Settings", expanded=True):
+        col_r1, col_r2, col_r3, col_r4, col_r5 = st.columns(5)
+        exec_mode = col_r1.radio(
+            "Execution Mode",
+            options=["live", "demo"],
+            index=default_mode_idx,
+            format_func=lambda m: "Live Subnets" if m == "live" else "Demo Simulation",
+            help="Live mode never substitutes fake data on errors. Demo mode previews offline.",
+        )
+        primary_subnet = col_r2.selectbox(
+            "Primary Inference",
             options=["chutes", "nineteen"],
             format_func=lambda k: f"SN{SUBNET_REGISTRY[k].netuid} · {SUBNET_REGISTRY[k].name}",
         )
-        enable_arena = col_r2.checkbox("Enable Subnet Arena (SN64 vs SN19)", value=True)
-        enable_visuals = col_r3.checkbox("Enable Hero Visual (Corcel SN18)", value=True)
-        timeout_seconds = col_r4.slider("Timeout per Subnet (s)", min_value=10, max_value=90, value=35)
+        enable_arena = col_r3.checkbox("Subnet Arena (SN64 vs SN19)", value=True)
+        enable_visuals = col_r4.checkbox("Hero Visual (Corcel SN18)", value=False)
+        timeout_seconds = col_r5.slider("Timeout (s)", min_value=10, max_value=90, value=35)
 
     with st.form("submesh_campaign_form"):
         c1, c2 = st.columns([1, 1])
@@ -277,18 +277,18 @@ def _render_campaign_studio(runtime_keys: dict[str, str]) -> None:
             value="Seed-stage launch · $2,500 monthly growth budget",
         )
         prompt = st.text_area(
-            "Business Goal & Product Context",
+            "Business Challenge & Decision Context",
             value=(
-                "Launch a smart subscription specialty coffee & productivity desk kit for remote builders. "
-                "We need live market/competitor angles, positioning, social launch posts, and ad hooks."
+                "We are launching a specialty coffee & productivity desk subscription for remote builders. "
+                "Identify real competitor gaps from live web/social discussions, propose positioning, and map a 7-day launch plan."
             ),
             height=96,
         )
-        submitted = st.form_submit_button("Deploy Multi-Subnet Workflow", type="primary", use_container_width=True)
+        submitted = st.form_submit_button("Generate Intelligence Report ->", type="primary", use_container_width=True)
 
     if submitted:
         if len(business_name.strip()) < 2 or len(prompt.strip()) < 10:
-            st.error("Please provide a valid product name (2+ chars) and campaign prompt (10+ chars).")
+            st.error("Please provide a valid product name (2+ chars) and business challenge (10+ chars).")
             return
 
         req = CampaignRequest(
@@ -296,6 +296,7 @@ def _render_campaign_studio(runtime_keys: dict[str, str]) -> None:
             prompt=prompt.strip(),
             target_audience=target_audience.strip() or "Early adopters",
             budget_note=budget_note.strip() or "Lean launch",
+            execution_mode=exec_mode,  # type: ignore[arg-type]
             primary_llm_subnet=primary_subnet,
             enable_arena=enable_arena,
             enable_visuals=enable_visuals,
@@ -309,22 +310,15 @@ def _render_campaign_studio(runtime_keys: dict[str, str]) -> None:
             progress_cb=status_box.write,
         )
         st.session_state["last_result"] = result
-        history = st.session_state.setdefault("run_history", [])
-        history.append(
-            {
-                "Run": f"#{len(history) + 1} {req.business_name[:12]}",
-                "Total Latency (ms)": result.total_latency_ms,
-                "Live Subnets": len(result.distinct_live_netuids),
-            }
-        )
+        status_state = "error" if (result.errors and not result.brief) else "complete"
         status_box.update(
-            label=f"Completed in {result.total_latency_ms:.0f} ms · Live Subnets: {len(result.distinct_live_netuids)}",
-            state="complete",
+            label=f"Finished in {result.total_latency_ms:.0f} ms · Live Subnets: {len(result.distinct_live_netuids)}",
+            state=status_state,
         )
 
     result: SubMeshRunResult | None = st.session_state.get("last_result")
     if not result:
-        st.info("Submit the form above to execute the 3-stage Bittensor workflow.")
+        st.info("Select Live Subnets (with API keys) or Demo Simulation, then click Generate Intelligence Report.")
         return
 
     _render_routing_map(result)
@@ -332,73 +326,72 @@ def _render_campaign_studio(runtime_keys: dict[str, str]) -> None:
 
 
 def _render_result_details(result: SubMeshRunResult) -> None:
-    """Display synthesized brief, live SN22 signals, visual preview, and downloads."""
-    b = result.brief
+    """Display honest error/status banners, downloads, synthesized strategy, and evidence."""
+    if result.errors:
+        st.error("Some live subnet steps reported errors (never masked with fake data):\n- " + "\n- ".join(result.errors))
 
-    if result.distinct_live_netuids:
+    if result.request.execution_mode == "demo":
+        st.warning("Running in **Demo Simulation Mode** (explicitly selected). No live subnet APIs were called.")
+    elif result.distinct_live_netuids:
         st.success(
-            f"Live Bittensor Subnets verified in this run: "
-            f"{', '.join(f'SN{n}' for n in result.distinct_live_netuids)}"
-        )
-    else:
-        st.warning(
-            "Running in **Demo Simulation Mode** (no live subnet API keys configured). "
-            "Add keys in the sidebar or `.env` to run against live Bittensor subnets."
+            f"Verified Live Bittensor Subnets: {', '.join(f'SN{n}' for n in result.distinct_live_netuids)}"
         )
 
-    d1, d2 = st.columns(2)
+    base_name = result.request.business_name.lower().replace(" ", "_")
+    d1, d2, d3 = st.columns(3)
     d1.download_button(
-        "Download HTML Brief",
-        data=render_html_report(result),
-        file_name=f"{result.request.business_name.lower().replace(' ', '_')}_submesh_brief.html",
-        mime="text/html",
+        "Download PDF Brief",
+        data=render_pdf_report(result),
+        file_name=f"{base_name}_submesh_brief.pdf",
+        mime="application/pdf",
         use_container_width=True,
     )
     d2.download_button(
+        "Download HTML Brief",
+        data=render_html_report(result),
+        file_name=f"{base_name}_submesh_brief.html",
+        mime="text/html",
+        use_container_width=True,
+    )
+    d3.download_button(
         "Download Markdown Brief",
         data=render_markdown_report(result),
-        file_name=f"{result.request.business_name.lower().replace(' ', '_')}_submesh_brief.md",
+        file_name=f"{base_name}_submesh_brief.md",
         mime="text/markdown",
         use_container_width=True,
     )
 
-    st.markdown("### Executive Summary")
-    st.write(b.executive_summary)
-    st.info(f"**Positioning:** {b.positioning_statement}")
+    if result.brief:
+        b = result.brief
+        st.markdown("### Executive Summary")
+        st.write(b.executive_summary)
+        st.info(f"**Positioning:** {b.positioning_statement}")
 
-    col_left, col_right = st.columns(2)
-    with col_left:
-        st.markdown("#### Market Opportunities")
-        for item in b.market_opportunities:
-            st.markdown(f"- {item}")
+        col_left, col_right = st.columns(2)
+        with col_left:
+            st.markdown("#### Market Opportunities")
+            for item in b.market_opportunities:
+                st.markdown(f"- {item}")
 
-        st.markdown("#### Social Launch Posts")
-        for idx, post in enumerate(b.social_posts, start=1):
-            st.markdown(f"{idx}. {post}")
+            st.markdown("#### Social Launch Posts")
+            for idx, post in enumerate(b.social_posts, start=1):
+                st.markdown(f"{idx}. {post}")
 
-    with col_right:
-        st.markdown("#### Competitor Gaps")
-        for item in b.competitor_gaps:
-            st.markdown(f"- {item}")
+        with col_right:
+            st.markdown("#### Competitor Gaps")
+            for item in b.competitor_gaps:
+                st.markdown(f"- {item}")
 
-        st.markdown("#### Ad Angles")
-        for angle in b.ad_angles:
-            st.markdown(f"- {angle}")
+            st.markdown("#### Ad Angles")
+            for angle in b.ad_angles:
+                st.markdown(f"- {angle}")
 
-    st.markdown("#### 7-Day Launch Plan")
-    for step in b.seven_day_plan:
-        st.markdown(f"- {step}")
-
-    st.markdown("### Live Market Signals (Subnet 22 · DeSearch)")
-    for sig in result.signals:
-        with st.container(border=True):
-            st.markdown(f"**[{sig.source.upper()}] {sig.title}**")
-            st.write(sig.snippet)
-            if sig.url:
-                st.caption(sig.url)
+        st.markdown("#### 7-Day Execution Plan")
+        for step in b.seven_day_plan:
+            st.markdown(f"- {step}")
 
     if result.visual:
-        st.markdown("### Campaign Hero Visual")
+        st.markdown("### Campaign Hero Visual (SN18 · Corcel)")
         if result.visual.image_url:
             st.image(result.visual.image_url, caption=result.visual.note, width=512)
         elif result.visual.image_b64:
@@ -407,47 +400,86 @@ def _render_result_details(result: SubMeshRunResult) -> None:
             st.caption(f"{result.visual.note} | Prompt: `{result.visual.prompt}`")
 
 
-def _render_arena_and_telemetry() -> None:
-    """Render Subnet Arena side-by-side comparison, latency pulse, and telemetry ledger."""
+def _render_arena_and_scoring() -> None:
+    """Render Subnet Arena side-by-side comparison with transparent heuristic scoring."""
     result: SubMeshRunResult | None = st.session_state.get("last_result")
-    if not result:
-        st.info("Run a workflow in the Campaign Studio tab to inspect Subnet Arena and Telemetry.")
+    if not result or not result.arena:
+        st.info("Enable Subnet Arena and run a workflow in Intelligence Studio to compare SN64 vs SN19.")
         return
 
-    if result.arena:
-        st.subheader(f"Subnet Arena — {result.arena.task_label}")
-        a_col, b_col = st.columns(2)
-        with a_col:
-            with st.container(border=True):
-                st.markdown(
-                    f"**SN{result.arena.primary_netuid} · {result.arena.primary_subnet}** "
-                    f"(`{result.arena.primary_status}`)"
-                )
-                st.caption(
-                    f"Model: `{result.arena.primary_model}` · Latency: **{result.arena.primary_latency_ms:.1f} ms**"
-                )
-                st.write(result.arena.primary_output)
-        with b_col:
-            with st.container(border=True):
-                st.markdown(
-                    f"**SN{result.arena.secondary_netuid} · {result.arena.secondary_subnet}** "
-                    f"(`{result.arena.secondary_status}`)"
-                )
-                st.caption(
-                    f"Model: `{result.arena.secondary_model}` · Latency: **{result.arena.secondary_latency_ms:.1f} ms**"
-                )
-                st.write(result.arena.secondary_output)
+    a = result.arena
+    st.subheader(f"Subnet Arena — {a.task_label}")
+    st.caption(
+        "Transparent rule-based evaluation (Evidence 30% · Problem Solving 25% · Actionability 20% · "
+        "Audience Fit 15% · Originality 10%). Heuristic scores guide comparison and do not guarantee market outcomes."
+    )
+    if a.recommended_winner:
+        st.success(f"Recommended Strategy (Highest Heuristic Score): **{a.recommended_winner}**")
 
+    a_col, b_col = st.columns(2)
+    for col, title, status, model, lat, output, score in [
+        (
+            a_col,
+            f"SN{a.primary_netuid} · {a.primary_subnet}",
+            a.primary_status,
+            a.primary_model,
+            a.primary_latency_ms,
+            a.primary_output,
+            a.primary_score,
+        ),
+        (
+            b_col,
+            f"SN{a.secondary_netuid} · {a.secondary_subnet}",
+            a.secondary_status,
+            a.secondary_model,
+            a.secondary_latency_ms,
+            a.secondary_output,
+            a.secondary_score,
+        ),
+    ]:
+        with col:
+            with st.container(border=True):
+                st.markdown(f"**{title}** (`{status}`)")
+                st.caption(f"Model: `{model}` · Latency: **{lat:.1f} ms**")
+                if score:
+                    st.metric("Quality Score", f"{score.total_score} / 100")
+                    st.caption(
+                        f"Evidence {score.evidence_support}/30 · Problem {score.problem_solving}/25 · "
+                        f"Action {score.actionability}/20 · Audience {score.audience_fit}/15 · "
+                        f"Originality {score.originality}/10"
+                    )
+                    st.caption(score.rationale)
+                st.write(output)
+
+
+def _render_evidence_and_ledger() -> None:
+    """Render verifiable SN22 evidence library, latency chart, and Execution Telemetry Ledger."""
+    result: SubMeshRunResult | None = st.session_state.get("last_result")
+    if not result:
+        st.info("Run a workflow in Intelligence Studio to inspect retrieved evidence and telemetry.")
+        return
+
+    st.subheader("Evidence Library (Subnet 22 · DeSearch)")
+    if not result.signals:
+        st.warning("No evidence signals were retrieved in this run.")
+    else:
+        for sig in result.signals:
+            with st.container(border=True):
+                st.markdown(f"**[{sig.source.upper()}] {sig.title}**")
+                st.write(sig.snippet)
+                st.caption(f"Date: {sig.published_at or 'n/a'} · URL: {sig.url or 'none'}")
+
+    st.markdown("---")
     c_chart, c_table = st.columns([1, 2])
     with c_chart:
         st.subheader("Latency Pulse")
         tel_df = pd.DataFrame(
             [{"Subnet": f"SN{t.netuid}", "Latency (ms)": t.latency_ms} for t in result.telemetry]
         )
-        st.bar_chart(tel_df, x="Subnet", y="Latency (ms)", color="#8B5CF6", use_container_width=True)
+        st.bar_chart(tel_df, x="Subnet", y="Latency (ms)", color="#25D9CE", use_container_width=True)
 
     with c_table:
-        st.subheader("Bittensor Execution Telemetry Ledger")
+        st.subheader("Execution Telemetry Ledger")
         rows = [t.model_dump() for t in result.telemetry]
         st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
 
@@ -488,7 +520,7 @@ def _render_gamma_explorer(runtime_keys: dict[str, str]) -> None:
             "Subnet": s.name,
             "Role": s.role,
             "Default Model / Endpoint": s.default_model,
-            "Status": "Configured" if get_api_key(s.env_key, runtime_keys) else "Demo Mode",
+            "Status": "Key Set" if get_api_key(s.env_key, runtime_keys) else "No Key",
         }
         for s in SUBNET_REGISTRY.values()
     ]
@@ -502,22 +534,30 @@ def main() -> None:
 
     st.markdown(
         '<div class="submesh-hero">'
-        "<h1>SubMesh Command Center</h1>"
-        "<p>Orchestrate live Bittensor Subnets, automatic failover routing, parallel Subnet Arena benchmarks, and verifiable telemetry.</p>"
+        '<span class="submesh-badge">SUBMESH · EVIDENCE TO ACTION</span>'
+        "<h1>Decentralized Market Intelligence &amp; Decision Engine</h1>"
+        "<p>Research live Web/X/Reddit evidence (SN22), benchmark independent subnets (SN64 vs SN19), and export verified briefs.</p>"
         "</div>",
         unsafe_allow_html=True,
     )
 
     _render_kpi_strip(st.session_state.get("last_result"))
-    st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
 
-    tab_studio, tab_arena, tab_explorer = st.tabs(
-        ["Campaign Studio", "Subnet Arena & Telemetry", "On-Chain Service Explorer"]
+    tab_studio, tab_arena, tab_ledger, tab_explorer = st.tabs(
+        [
+            "Intelligence Studio",
+            "Subnet Arena & Scoring",
+            "Evidence & Telemetry Ledger",
+            "Network Explorer",
+        ]
     )
     with tab_studio:
-        _render_campaign_studio(runtime_keys)
+        _render_intelligence_studio(runtime_keys)
     with tab_arena:
-        _render_arena_and_telemetry()
+        _render_arena_and_scoring()
+    with tab_ledger:
+        _render_evidence_and_ledger()
     with tab_explorer:
         _render_gamma_explorer(runtime_keys)
 

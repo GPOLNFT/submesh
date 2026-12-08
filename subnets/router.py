@@ -1,15 +1,19 @@
-"""Cross-subnet inference router supporting automatic failover and parallel Subnet Arena."""
+"""Cross-subnet inference router supporting strict Live/Demo modes, failover, and Arena."""
 
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
-from typing import Callable
+from typing import Callable, Literal
 
 from config import SUBNET_REGISTRY, SubnetSpec, get_api_key
 from pipeline.schemas import ArenaComparison, SubnetTelemetry
-from subnets.openai_subnet import SubnetCallError, call_openai_compatible_subnet
+from subnets.openai_subnet import OpenAICallResult, SubnetCallError, call_openai_compatible_subnet
 
-InferenceCaller = Callable[[SubnetSpec, str, str, str, float], tuple[str, float, str]]
+InferenceCaller = Callable[[SubnetSpec, str, str, str, float], OpenAICallResult]
+
+
+class RouterExecutionError(RuntimeError):
+    """Raised when both primary and fallback subnets fail in Live Mode."""
 
 
 def _default_caller(
@@ -18,7 +22,7 @@ def _default_caller(
     system_prompt: str,
     user_prompt: str,
     timeout_seconds: float,
-) -> tuple[str, float, str]:
+) -> OpenAICallResult:
     return call_openai_compatible_subnet(
         spec,
         api_key,
@@ -51,18 +55,35 @@ class MultiSubnetRouter:
         user_prompt: str,
         simulated_builder: Callable[[], str],
         *,
+        execution_mode: Literal["live", "demo"] = "live",
         timeout_seconds: float = 35.0,
     ) -> tuple[str, list[SubnetTelemetry]]:
-        """Invoke primary inference subnet; automatically fail over to secondary subnet on error/timeout."""
+        """Invoke primary subnet; auto-failover to secondary on failure. Raises if both fail in live mode."""
         primary_spec, secondary_spec = self._pair_for_primary(primary_key)
-        telemetry: list[SubnetTelemetry] = []
 
+        if execution_mode == "demo":
+            return simulated_builder(), [
+                SubnetTelemetry(
+                    step_name=step_name,
+                    subnet_name=primary_spec.name,
+                    netuid=primary_spec.netuid,
+                    model_or_endpoint=primary_spec.default_model,
+                    latency_ms=35.0,
+                    status="simulated",
+                    routing_path="primary",
+                    cost_usd=0.0,
+                    detail="Demo Simulation Mode selected explicitly by user.",
+                )
+            ]
+
+        telemetry: list[SubnetTelemetry] = []
         primary_api_key = get_api_key(primary_spec.env_key, self.runtime_keys)
         secondary_api_key = get_api_key(secondary_spec.env_key, self.runtime_keys)
+        errors: list[str] = []
 
         if primary_api_key:
             try:
-                text, elapsed_ms, model = self._caller(
+                res = self._caller(
                     primary_spec, primary_api_key, system_prompt, user_prompt, timeout_seconds
                 )
                 telemetry.append(
@@ -70,15 +91,17 @@ class MultiSubnetRouter:
                         step_name=step_name,
                         subnet_name=primary_spec.name,
                         netuid=primary_spec.netuid,
-                        model_or_endpoint=model,
-                        latency_ms=elapsed_ms,
+                        model_or_endpoint=res.model,
+                        latency_ms=res.latency_ms,
                         status="live",
                         routing_path="primary",
+                        tokens_used=res.tokens_used,
                         detail="Completed on primary subnet.",
                     )
                 )
-                return text, telemetry
+                return res.text, telemetry
             except SubnetCallError as exc:
+                errors.append(str(exc))
                 telemetry.append(
                     SubnetTelemetry(
                         step_name=step_name,
@@ -91,10 +114,12 @@ class MultiSubnetRouter:
                         detail=f"Primary failed — triggering failover: {exc}",
                     )
                 )
+        else:
+            errors.append(f"{primary_spec.env_key} missing")
 
         if secondary_api_key:
             try:
-                text, elapsed_ms, model = self._caller(
+                res = self._caller(
                     secondary_spec, secondary_api_key, system_prompt, user_prompt, timeout_seconds
                 )
                 reason = (
@@ -107,15 +132,17 @@ class MultiSubnetRouter:
                         step_name=step_name,
                         subnet_name=secondary_spec.name,
                         netuid=secondary_spec.netuid,
-                        model_or_endpoint=model,
-                        latency_ms=elapsed_ms,
+                        model_or_endpoint=res.model,
+                        latency_ms=res.latency_ms,
                         status="fallback_live",
                         routing_path="fallback",
+                        tokens_used=res.tokens_used,
                         detail=reason,
                     )
                 )
-                return text, telemetry
+                return res.text, telemetry
             except SubnetCallError as exc:
+                errors.append(str(exc))
                 telemetry.append(
                     SubnetTelemetry(
                         step_name=step_name,
@@ -128,21 +155,12 @@ class MultiSubnetRouter:
                         detail=f"Fallback subnet also failed: {exc}",
                     )
                 )
+        else:
+            errors.append(f"{secondary_spec.env_key} missing")
 
-        # Neither live key succeeded -> clearly labeled Demo Simulation Mode
-        telemetry.append(
-            SubnetTelemetry(
-                step_name=step_name,
-                subnet_name=primary_spec.name,
-                netuid=primary_spec.netuid,
-                model_or_endpoint=primary_spec.default_model,
-                latency_ms=35.0,
-                status="simulated",
-                routing_path="primary",
-                detail="No live inference API key succeeded — generated Demo Simulation output.",
-            )
+        raise RouterExecutionError(
+            f"All inference subnets failed in Live Mode ({'; '.join(errors)}).",
         )
-        return simulated_builder(), telemetry
 
     def run_arena(
         self,
@@ -153,26 +171,44 @@ class MultiSubnetRouter:
         simulated_a: str,
         simulated_b: str,
         *,
+        execution_mode: Literal["live", "demo"] = "live",
         timeout_seconds: float = 35.0,
     ) -> tuple[ArenaComparison, list[SubnetTelemetry]]:
-        """Execute the same prompt in parallel across SN64 and SN19 for side-by-side comparison."""
+        """Execute the same prompt in parallel across SN64 and SN19 for side-by-side evaluation."""
         spec_a, spec_b = self._pair_for_primary(primary_key)
 
-        def _exec_one(spec: SubnetSpec, sim_text: str) -> tuple[str, float, str, str, str]:
+        def _exec_one(spec: SubnetSpec, sim_text: str) -> tuple[str, float, str, str, str, int | None]:
+            if execution_mode == "demo":
+                return sim_text, 28.0, spec.default_model, "simulated", "Demo Simulation Mode.", None
+
             key = get_api_key(spec.env_key, self.runtime_keys)
             if not key:
-                return sim_text, 28.0, spec.default_model, "simulated", f"{spec.env_key} not set."
+                return (
+                    f"[ERROR] {spec.env_key} not configured for SN{spec.netuid}.",
+                    0.0,
+                    spec.default_model,
+                    "error",
+                    f"{spec.env_key} missing in Live Mode.",
+                    None,
+                )
             try:
-                text, elapsed_ms, model = self._caller(spec, key, system_prompt, user_prompt, timeout_seconds)
-                return text, elapsed_ms, model, "live", "Parallel arena response."
-            except SubnetCallError as exc:
-                return sim_text, 0.0, spec.default_model, "error", str(exc)
+                res = self._caller(spec, key, system_prompt, user_prompt, timeout_seconds)
+                return res.text, res.latency_ms, res.model, "live", "Parallel arena response.", res.tokens_used
+            except Exception as exc:
+                return (
+                    f"[ERROR] SN{spec.netuid} failed: {exc}",
+                    0.0,
+                    spec.default_model,
+                    "error",
+                    str(exc),
+                    None,
+                )
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             fut_a = pool.submit(_exec_one, spec_a, simulated_a)
             fut_b = pool.submit(_exec_one, spec_b, simulated_b)
-            out_a, lat_a, mod_a, stat_a, det_a = fut_a.result()
-            out_b, lat_b, mod_b, stat_b, det_b = fut_b.result()
+            out_a, lat_a, mod_a, stat_a, det_a, tok_a = fut_a.result()
+            out_b, lat_b, mod_b, stat_b, det_b, tok_b = fut_b.result()
 
         telemetry = [
             SubnetTelemetry(
@@ -183,6 +219,7 @@ class MultiSubnetRouter:
                 latency_ms=lat_a,
                 status=stat_a,  # type: ignore[arg-type]
                 routing_path="arena",
+                tokens_used=tok_a,
                 detail=det_a,
             ),
             SubnetTelemetry(
@@ -193,6 +230,7 @@ class MultiSubnetRouter:
                 latency_ms=lat_b,
                 status=stat_b,  # type: ignore[arg-type]
                 routing_path="arena",
+                tokens_used=tok_b,
                 detail=det_b,
             ),
         ]

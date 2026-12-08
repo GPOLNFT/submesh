@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from dataclasses import dataclass
 import httpx
 
 from config import SubnetSpec
@@ -10,6 +11,16 @@ from config import SubnetSpec
 
 class SubnetCallError(RuntimeError):
     """Raised when a live subnet HTTP invocation fails or returns an invalid payload."""
+
+
+@dataclass(frozen=True)
+class OpenAICallResult:
+    """Normalized output from an OpenAI-compatible Bittensor inference endpoint."""
+
+    text: str
+    latency_ms: float
+    model: str
+    tokens_used: int | None = None
 
 
 def call_openai_compatible_subnet(
@@ -22,8 +33,9 @@ def call_openai_compatible_subnet(
     timeout_seconds: float = 35.0,
     temperature: float = 0.4,
     max_tokens: int = 1600,
-) -> tuple[str, float, str]:
-    """Call an OpenAI-compatible Bittensor subnet and return (text, latency_ms, model_used)."""
+    transport: httpx.BaseTransport | None = None,
+) -> OpenAICallResult:
+    """Call an OpenAI-compatible Bittensor subnet with explicit HTTP/schema validation."""
     if not api_key:
         raise SubnetCallError(f"Missing API key ({spec.env_key}) for {spec.name} (SN{spec.netuid}).")
 
@@ -46,7 +58,7 @@ def call_openai_compatible_subnet(
 
     started = time.perf_counter()
     try:
-        with httpx.Client(timeout=timeout_seconds) as client:
+        with httpx.Client(timeout=timeout_seconds, transport=transport) as client:
             resp = client.post(url, headers=headers, json=payload)
     except httpx.TimeoutException as exc:
         elapsed = (time.perf_counter() - started) * 1000.0
@@ -56,22 +68,34 @@ def call_openai_compatible_subnet(
     except httpx.HTTPError as exc:
         raise SubnetCallError(f"{spec.name} (SN{spec.netuid}) network error: {exc}") from exc
 
-    elapsed_ms = (time.perf_counter() - started) * 1000.0
+    elapsed_ms = round((time.perf_counter() - started) * 1000.0, 1)
+    if resp.status_code == 401:
+        raise SubnetCallError(f"{spec.name} (SN{spec.netuid}) authentication failed (HTTP 401).")
+    if resp.status_code == 429:
+        raise SubnetCallError(f"{spec.name} (SN{spec.netuid}) rate-limited (HTTP 429).")
     if resp.status_code >= 400:
-        snippet = resp.text[:280].replace("\n", " ")
-        raise SubnetCallError(
-            f"{spec.name} (SN{spec.netuid}) HTTP {resp.status_code}: {snippet}"
-        )
+        snippet = resp.text[:240].replace("\n", " ")
+        raise SubnetCallError(f"{spec.name} (SN{spec.netuid}) HTTP {resp.status_code}: {snippet}")
 
-    data = resp.json()
     try:
+        data = resp.json()
         content = data["choices"][0]["message"]["content"]
-    except (KeyError, IndexError, TypeError) as exc:
+    except (ValueError, KeyError, IndexError, TypeError) as exc:
         raise SubnetCallError(
-            f"{spec.name} (SN{spec.netuid}) returned unexpected JSON structure."
+            f"{spec.name} (SN{spec.netuid}) returned invalid JSON structure."
         ) from exc
 
     if not content or not isinstance(content, str):
         raise SubnetCallError(f"{spec.name} (SN{spec.netuid}) returned empty completion text.")
 
-    return content.strip(), round(elapsed_ms, 1), chosen_model
+    usage = data.get("usage") if isinstance(data, dict) else None
+    tokens_used = None
+    if isinstance(usage, dict) and isinstance(usage.get("total_tokens"), int):
+        tokens_used = usage["total_tokens"]
+
+    return OpenAICallResult(
+        text=content.strip(),
+        latency_ms=elapsed_ms,
+        model=chosen_model,
+        tokens_used=tokens_used,
+    )

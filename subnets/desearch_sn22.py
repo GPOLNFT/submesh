@@ -4,19 +4,32 @@ from __future__ import annotations
 
 import asyncio
 import time
-from typing import Any
+from typing import Any, Literal
 
 from config import SUBNET_REGISTRY
 from pipeline.schemas import SearchSignal, SubnetTelemetry
 
 
-def _extract_signals_from_payload(raw: Any) -> list[SearchSignal]:
-    """Normalize varied desearch-py response shapes into SearchSignal items."""
-    signals: list[SearchSignal] = []
+def _clean_url(raw_url: Any) -> str:
+    """Return validated HTTP(S) URL or empty string."""
+    val = str(raw_url or "").strip()
+    return val if val.startswith(("http://", "https://")) else ""
 
-    if isinstance(raw, dict):
-        # Check common keys returned by DeSearch ai_search across web / tweets / reddit
-        source_map = [
+
+def normalize_desearch_payload(raw: Any) -> tuple[list[SearchSignal], float | None]:
+    """Normalize desearch-py response (with optional metadata) into SearchSignals and cost_usd."""
+    cost_usd: float | None = None
+    payload = raw.model_dump() if hasattr(raw, "model_dump") else raw
+
+    if isinstance(payload, dict) and "metadata" in payload and "data" in payload:
+        meta = payload.get("metadata") or {}
+        if isinstance(meta, dict) and isinstance(meta.get("cost_usd"), (int, float)):
+            cost_usd = round(float(meta["cost_usd"]), 6)
+        payload = payload.get("data")
+
+    signals: list[SearchSignal] = []
+    if isinstance(payload, dict):
+        source_map: list[tuple[str, Literal["web", "x", "reddit"]]] = [
             ("search", "web"),
             ("web", "web"),
             ("organic", "web"),
@@ -26,14 +39,17 @@ def _extract_signals_from_payload(raw: Any) -> list[SearchSignal]:
             ("reddit_search", "reddit"),
         ]
         for key, source in source_map:
-            items = raw.get(key)
+            items = payload.get(key)
             if not isinstance(items, list):
                 continue
             for item in items[:4]:
                 if not isinstance(item, dict):
                     continue
                 title = str(item.get("title") or item.get("username") or item.get("author") or "Live Signal")
-                url = str(item.get("link") or item.get("url") or "")
+                url = _clean_url(item.get("link") or item.get("url"))
+                published_at = str(
+                    item.get("date") or item.get("created_at") or item.get("published_date") or ""
+                ).strip()
                 snippet = str(
                     item.get("snippet")
                     or item.get("text")
@@ -42,33 +58,41 @@ def _extract_signals_from_payload(raw: Any) -> list[SearchSignal]:
                     or ""
                 ).strip()
                 if snippet:
-                    signals.append(SearchSignal(source=source, title=title[:120], url=url, snippet=snippet[:360]))
+                    signals.append(
+                        SearchSignal(
+                            source=source,
+                            title=title[:120],
+                            url=url,
+                            published_at=published_at[:40],
+                            snippet=snippet[:360],
+                        )
+                    )
 
-        summary_text = raw.get("completion") or raw.get("summary") or raw.get("text")
+        summary_text = payload.get("completion") or payload.get("summary") or payload.get("text")
         if isinstance(summary_text, str) and summary_text.strip() and not signals:
             signals.append(
                 SearchSignal(
                     source="web",
-                    title="DeSearch AI Synthesis",
+                    title="DeSearch Synthesis",
                     url="https://desearch.ai",
                     snippet=summary_text.strip()[:450],
                 )
             )
-    elif isinstance(raw, str) and raw.strip():
+    elif isinstance(payload, str) and payload.strip():
         signals.append(
             SearchSignal(
                 source="web",
                 title="DeSearch Live Summary",
                 url="https://desearch.ai",
-                snippet=raw.strip()[:450],
+                snippet=payload.strip()[:450],
             )
         )
 
-    return signals
+    return signals, cost_usd
 
 
 async def _run_desearch_async(api_key: str, query: str, count: int) -> Any:
-    """Execute async DeSearch query using the official desearch-py SDK."""
+    """Execute async DeSearch query using desearch-py with usage cost metadata."""
     from desearch_py import Desearch
 
     async with Desearch(api_key=api_key) as client:
@@ -76,38 +100,42 @@ async def _run_desearch_async(api_key: str, query: str, count: int) -> Any:
             prompt=query,
             tools=["web", "twitter", "reddit"],
             count=count,
+            include_metadata=True,
         )
 
 
 def _simulated_signals(business_name: str, prompt: str) -> list[SearchSignal]:
-    """Provide clearly labeled offline demo signals when DESEARCH_API_KEY is not set."""
+    """Provide explicitly labeled offline demo signals ONLY when Demo Mode is selected."""
     topic = business_name.strip() or "target market"
     return [
         SearchSignal(
             source="web",
             title=f"[Demo Simulation] Market demand trends around {topic}",
             url="https://desearch.ai",
+            published_at="demo-mode",
             snippet=(
                 f"Simulated SN22 web signal: Buyers evaluating {topic} prioritize clear ROI, "
-                f"transparent pricing, and fast onboarding for: {prompt[:120]}."
+                f"verifiable proof, and reliable execution for: {prompt[:120]}."
             ),
         ),
         SearchSignal(
             source="x",
-            title=f"[Demo Simulation] X/Twitter founder chatter on {topic}",
+            title=f"[Demo Simulation] X chatter on {topic}",
             url="https://x.com",
+            published_at="demo-mode",
             snippet=(
-                "Simulated SN22 X signal: Users complain about generic AI tools that lack "
-                "verifiable data sources and failover reliability."
+                "Simulated SN22 X signal: Teams complain about generic AI tools that fabricate "
+                "claims without source citations or failover resilience."
             ),
         ),
         SearchSignal(
             source="reddit",
-            title=f"[Demo Simulation] Reddit community pain points",
+            title=f"[Demo Simulation] Reddit buyer pain points",
             url="https://reddit.com",
+            published_at="demo-mode",
             snippet=(
-                "Simulated SN22 Reddit signal: Lean teams ask for exportable campaign briefs "
-                "grounded in real competitor evidence rather than boilerplate copy."
+                "Simulated SN22 Reddit signal: Lean teams ask for exportable decision briefs "
+                "grounded in real competitor evidence."
             ),
         ),
     ]
@@ -118,21 +146,36 @@ def fetch_live_intelligence(
     prompt: str,
     api_key: str,
     *,
+    execution_mode: Literal["live", "demo"] = "live",
     timeout_seconds: float = 35.0,
     count: int = 5,
 ) -> tuple[list[SearchSignal], SubnetTelemetry]:
-    """Fetch real-time market signals from Bittensor Subnet 22 (DeSearch)."""
+    """Fetch real-time market signals from SN22 (DeSearch). Never fakes data in live mode."""
     spec = SUBNET_REGISTRY["desearch"]
-    if not api_key:
+
+    if execution_mode == "demo":
         return _simulated_signals(business_name, prompt), SubnetTelemetry(
             step_name="1. Live Market Intelligence",
             subnet_name=spec.name,
             netuid=spec.netuid,
             model_or_endpoint=spec.default_model,
-            latency_ms=42.0,
+            latency_ms=38.0,
             status="simulated",
             routing_path="primary",
-            detail="DESEARCH_API_KEY not configured — running labeled Demo Simulation Mode.",
+            cost_usd=0.0,
+            detail="Demo Simulation Mode selected explicitly by user.",
+        )
+
+    if not api_key:
+        return [], SubnetTelemetry(
+            step_name="1. Live Market Intelligence",
+            subnet_name=spec.name,
+            netuid=spec.netuid,
+            model_or_endpoint=spec.default_model,
+            latency_ms=0.0,
+            status="error",
+            routing_path="primary",
+            detail="DESEARCH_API_KEY missing in Live Mode. Add key or switch to Demo Mode.",
         )
 
     query = f"{business_name}: market competitors, user pain points, and trends for {prompt[:220]}"
@@ -142,17 +185,20 @@ def fetch_live_intelligence(
             asyncio.wait_for(_run_desearch_async(api_key, query, count), timeout=timeout_seconds)
         )
         elapsed_ms = round((time.perf_counter() - started) * 1000.0, 1)
-        payload = raw.model_dump() if hasattr(raw, "model_dump") else raw
-        signals = _extract_signals_from_payload(payload)
+        signals, cost_usd = normalize_desearch_payload(raw)
         if not signals:
-            signals = [
-                SearchSignal(
-                    source="web",
-                    title="DeSearch Raw Response",
-                    url="https://desearch.ai",
-                    snippet=str(payload)[:400],
-                )
-            ]
+            return [], SubnetTelemetry(
+                step_name="1. Live Market Intelligence",
+                subnet_name=spec.name,
+                netuid=spec.netuid,
+                model_or_endpoint=spec.default_model,
+                latency_ms=elapsed_ms,
+                status="error",
+                routing_path="primary",
+                cost_usd=cost_usd,
+                detail="SN22 returned zero verifiable signals for this query.",
+            )
+
         return signals, SubnetTelemetry(
             step_name="1. Live Market Intelligence",
             subnet_name=spec.name,
@@ -161,11 +207,12 @@ def fetch_live_intelligence(
             latency_ms=elapsed_ms,
             status="live",
             routing_path="primary",
-            detail=f"Retrieved {len(signals)} live web/social signals.",
+            cost_usd=cost_usd,
+            detail=f"Retrieved {len(signals)} verified web/social signals.",
         )
     except Exception as exc:
         elapsed_ms = round((time.perf_counter() - started) * 1000.0, 1)
-        return _simulated_signals(business_name, prompt), SubnetTelemetry(
+        return [], SubnetTelemetry(
             step_name="1. Live Market Intelligence",
             subnet_name=spec.name,
             netuid=spec.netuid,
@@ -173,5 +220,5 @@ def fetch_live_intelligence(
             latency_ms=elapsed_ms,
             status="error",
             routing_path="primary",
-            detail=f"SN22 live call failed ({exc}); fell back to demo signals.",
+            detail=f"SN22 live call failed: {exc}",
         )

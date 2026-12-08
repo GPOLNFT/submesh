@@ -1,4 +1,4 @@
-"""End-to-end 3-stage multi-subnet campaign workflow for SubMesh."""
+"""End-to-end Evidence-to-Action multi-subnet workflow with strict schema validation and retry."""
 
 from __future__ import annotations
 
@@ -15,78 +15,81 @@ from pipeline.schemas import (
     SubMeshRunResult,
     SubnetTelemetry,
 )
+from pipeline.scoring import score_arena_strategy
 from subnets.corcel_media import generate_campaign_visual
 from subnets.desearch_sn22 import fetch_live_intelligence
-from subnets.router import MultiSubnetRouter
+from subnets.router import MultiSubnetRouter, RouterExecutionError
 
 SYSTEM_SYNTHESIS_PROMPT = (
-    "You are a senior product strategist synthesizing live market signals into an actionable campaign brief. "
+    "You are a senior market intelligence strategist synthesizing live market evidence into an "
+    "Evidence-to-Action brief. Cite real URLs from the provided signals inside cited_urls. "
     "Return ONLY valid JSON matching this exact schema: "
     '{"executive_summary": str, "market_opportunities": [str], "competitor_gaps": [str], '
     '"positioning_statement": str, "target_personas": [str], "social_posts": [str], '
-    '"ad_angles": [str], "seven_day_plan": [str], "image_prompt": str}.'
+    '"ad_angles": [str], "seven_day_plan": [str], "cited_urls": [str], "image_prompt": str}.'
 )
 
 SYSTEM_ARENA_PROMPT = (
-    "You are a conversion copywriter. Write 3 crisp, high-impact launch hooks (one-line headline + "
-    "one-line value proposition each) grounded in the provided market context."
+    "You are a strategic go-to-market advisor. Using the live market evidence below, produce: "
+    "1) Core positioning & competitor gap, 2) 3 concrete launch actions for the target audience, "
+    "and 3) Cite the supporting evidence URLs/sources explicitly."
 )
 
 
 def _simulated_brief_json(req: CampaignRequest, signals: list[SearchSignal]) -> str:
-    """Build deterministic demo JSON when no live inference subnet key is configured."""
+    """Build deterministic demo JSON strictly for Demo Simulation Mode."""
     signal_note = signals[0].snippet[:120] if signals else req.prompt[:120]
+    urls = [s.url for s in signals if s.url]
     brief = CampaignBrief(
         executive_summary=(
-            f"[Demo Simulation] {req.business_name} targets {req.target_audience} with a "
-            f"decentralized intelligence-backed launch strategy. Signal focus: {signal_note}"
+            f"[Demo Simulation] {req.business_name} targets {req.target_audience} with an "
+            f"evidence-backed decision brief. Signal focus: {signal_note}"
         ),
         market_opportunities=[
-            "Growing demand for transparent, verifiable AI outputs over black-box SaaS wrappers.",
-            "Teams want live social/web proof baked directly into campaign messaging.",
-            "Multi-provider resilience avoids single-vendor rate limits and downtime.",
+            "Demand for transparent, verifiable AI outputs over black-box SaaS wrappers.",
+            "Teams want live X/Reddit/Web evidence baked directly into strategic decisions.",
+            "Multi-subnet routing eliminates single-provider downtime and vendor lock-in.",
         ],
         competitor_gaps=[
-            "Most alternatives rely on static model weights without live X/Reddit market signals.",
-            "No visibility into underlying model latency, routing failover, or provenance.",
+            "Centralized tools rely on stale model weights without live community evidence.",
+            "No visibility into underlying model latency, routing failover, or source provenance.",
         ],
         positioning_statement=(
-            f"For {req.target_audience}, {req.business_name} delivers verifiable, multi-subnet AI "
-            f"outcomes instead of generic single-model guesswork."
+            f"For {req.target_audience}, {req.business_name} delivers evidence-backed decisions "
+            f"routed across independent Bittensor subnets."
         ),
         target_personas=[
             "Lean Startup Founder — needs fast, evidence-backed go-to-market execution.",
-            "Growth / Web3 Marketer — wants live social trends translated into ready-to-run copy.",
+            "AI Product Lead — requires verifiable sources and failover resilience.",
         ],
         social_posts=[
-            f"Stop guessing your launch messaging. {req.business_name} pulls live Web + X + Reddit signals before writing a single word.",
-            f"Why trust one AI endpoint when {req.business_name} routes across decentralized Bittensor intelligence with automatic failover?",
-            f"Built for {req.target_audience}: faster launches, verifiable provenance, zero lock-in.",
+            f"Stop guessing your strategy. {req.business_name} gathers live Web + X + Reddit evidence before recommending a move.",
+            f"Why depend on one model? {req.business_name} compares independent Bittensor subnets side-by-side.",
         ],
         ad_angles=[
-            "Proof Over Hype: Campaigns grounded in real-time community pain points.",
-            "Always-On AI Routing: Automatic cross-subnet failover when latency spikes.",
-            "From Prompt to Exportable Brief in Under 30 Seconds.",
+            "Evidence to Action: Decisions grounded in real-time buyer pain points.",
+            "Always-On Subnet Routing: Automatic SN64 <-> SN19 failover.",
         ],
         seven_day_plan=[
-            "Day 1: Publish live market benchmark thread based on SN22 insights.",
-            "Day 2: Launch product landing page with core positioning statement.",
-            "Day 3: Release short demo walkthrough highlighting telemetry & failover.",
-            "Day 4: Engage niche communities on X and Reddit around competitor gaps.",
-            "Day 5: Run A/B ad creative test using top two ad angles.",
-            "Day 6: Share customer/early-tester case study brief.",
-            "Day 7: Review conversion metrics and re-run SN22 signal refresh.",
+            "Day 1: Audit competitor gaps surfaced from live SN22 signals.",
+            "Day 2: Ship landing page anchored on the winning Arena positioning.",
+            "Day 3: Launch interactive walkthrough highlighting transparent telemetry.",
+            "Day 4: Engage target users on X and Reddit around validated pain points.",
+            "Day 5: Run A/B tests across the top two ad angles.",
+            "Day 6: Publish early customer proof brief.",
+            "Day 7: Re-run SN22 intelligence refresh and refine priorities.",
         ],
+        cited_urls=urls,
         image_prompt=(
-            f"Clean modern editorial tech product hero visual for {req.business_name}, "
-            "luminous neural mesh nodes on deep slate background, minimalist studio lighting, high contrast"
+            f"Clean obsidian and cyan editorial tech visual for {req.business_name}, "
+            "interconnected neural mesh nodes, studio lighting, minimalist command center aesthetic"
         ),
     )
     return brief.model_dump_json()
 
 
-def _parse_brief_json(raw_text: str, req: CampaignRequest, signals: list[SearchSignal]) -> CampaignBrief:
-    """Parse LLM JSON output safely, stripping markdown fences if present."""
+def _parse_brief_strict(raw_text: str) -> CampaignBrief:
+    """Parse and Pydantic-validate LLM JSON output; raises ValueError on invalid structure."""
     cleaned = raw_text.strip()
     fence_match = re.search(r"```(?:json)?\s*(\{.*\})\s*```", cleaned, flags=re.DOTALL)
     if fence_match:
@@ -96,14 +99,8 @@ def _parse_brief_json(raw_text: str, req: CampaignRequest, signals: list[SearchS
         if brace_match:
             cleaned = brace_match.group(0)
 
-    try:
-        data = json.loads(cleaned)
-        return CampaignBrief.model_validate(data)
-    except Exception:
-        # Preserve raw model prose inside executive_summary if JSON structure drifted
-        fallback = CampaignBrief.model_validate_json(_simulated_brief_json(req, signals))
-        fallback.executive_summary = raw_text[:1200].strip()
-        return fallback
+    data = json.loads(cleaned)
+    return CampaignBrief.model_validate(data)
 
 
 def run_submesh_pipeline(
@@ -113,30 +110,40 @@ def run_submesh_pipeline(
     router: MultiSubnetRouter | None = None,
     progress_cb: Callable[[str], None] | None = None,
 ) -> SubMeshRunResult:
-    """Execute the complete multi-subnet SubMesh workflow and collect telemetry."""
+    """Execute the complete multi-subnet workflow with strict Live/Demo separation."""
     started = time.perf_counter()
     keys = runtime_keys or {}
     active_router = router or MultiSubnetRouter(runtime_keys=keys)
     telemetry: list[SubnetTelemetry] = []
+    errors: list[str] = []
 
     def _notify(msg: str) -> None:
         if progress_cb:
             progress_cb(msg)
 
     # Stage 1: Live Intelligence (SN22 DeSearch)
-    _notify("Stage 1/3 — Fetching live Web, X & Reddit signals (Subnet 22: DeSearch)...")
+    _notify("Stage 1/3 — Gathering live Web, X & Reddit evidence (SN22: DeSearch)...")
     desearch_key = get_api_key("DESEARCH_API_KEY", keys)
     signals, sn22_tel = fetch_live_intelligence(
         req.business_name,
         req.prompt,
         desearch_key,
+        execution_mode=req.execution_mode,
         timeout_seconds=req.timeout_seconds,
     )
     telemetry.append(sn22_tel)
+    if sn22_tel.status == "error":
+        errors.append(sn22_tel.detail)
 
-    # Stage 2A: Strategy Synthesis with Automatic Failover (SN64 <-> SN19)
-    _notify(f"Stage 2/3 — Synthesizing strategy via Multi-Subnet Router (Primary: {req.primary_llm_subnet})...")
-    signals_context = "\n".join(f"- [{s.source.upper()}] {s.title}: {s.snippet}" for s in signals)
+    # Stage 2A: Strategy Synthesis + 1-shot JSON Repair Retry
+    _notify(f"Stage 2/3 — Synthesizing Evidence-to-Action brief (Primary: {req.primary_llm_subnet})...")
+    signals_context = (
+        "\n".join(
+            f"- [{s.source.upper()}] {s.title} ({s.url or 'no-url'} | {s.published_at or 'n/a'}): {s.snippet}"
+            for s in signals
+        )
+        or "No live signals retrieved."
+    )
     user_prompt = (
         f"Business/Product: {req.business_name}\n"
         f"Goal & Context: {req.prompt}\n"
@@ -145,61 +152,115 @@ def run_submesh_pipeline(
         f"Live Market Signals (SN22):\n{signals_context}"
     )
 
-    raw_brief_text, synth_tel = active_router.run_with_fallback(
-        step_name="2A. Strategy & Campaign Synthesis",
-        primary_key=req.primary_llm_subnet,
-        system_prompt=SYSTEM_SYNTHESIS_PROMPT,
-        user_prompt=user_prompt,
-        simulated_builder=lambda: _simulated_brief_json(req, signals),
-        timeout_seconds=req.timeout_seconds,
-    )
-    telemetry.extend(synth_tel)
-    brief = _parse_brief_json(raw_brief_text, req, signals)
+    brief: CampaignBrief | None = None
+    try:
+        raw_brief_text, synth_tel = active_router.run_with_fallback(
+            step_name="2A. Strategy & Decision Synthesis",
+            primary_key=req.primary_llm_subnet,
+            system_prompt=SYSTEM_SYNTHESIS_PROMPT,
+            user_prompt=user_prompt,
+            simulated_builder=lambda: _simulated_brief_json(req, signals),
+            execution_mode=req.execution_mode,
+            timeout_seconds=req.timeout_seconds,
+        )
+        telemetry.extend(synth_tel)
 
-    # Stage 2B: Optional Subnet Arena Side-by-Side Comparison (SN64 vs SN19)
+        try:
+            brief = _parse_brief_strict(raw_brief_text)
+        except Exception as parse_err:
+            if req.execution_mode == "demo":
+                brief = _parse_brief_strict(_simulated_brief_json(req, signals))
+            else:
+                _notify("Stage 2A — Invalid JSON from subnet, attempting 1 automatic repair retry...")
+                repair_prompt = (
+                    f"Your previous JSON output failed schema validation ({parse_err}). "
+                    f"Fix it and return ONLY valid JSON matching the schema.\n\nPrevious output:\n{raw_brief_text[:1500]}"
+                )
+                repaired_text, repair_tel = active_router.run_with_fallback(
+                    step_name="2A-Retry. JSON Schema Repair",
+                    primary_key=req.primary_llm_subnet,
+                    system_prompt=SYSTEM_SYNTHESIS_PROMPT,
+                    user_prompt=repair_prompt,
+                    simulated_builder=lambda: _simulated_brief_json(req, signals),
+                    execution_mode=req.execution_mode,
+                    timeout_seconds=req.timeout_seconds,
+                )
+                telemetry.extend(repair_tel)
+                try:
+                    brief = _parse_brief_strict(repaired_text)
+                except Exception as retry_err:
+                    errors.append(f"Synthesis JSON invalid after retry: {retry_err}")
+    except RouterExecutionError as exc:
+        errors.append(str(exc))
+
+    # Stage 2B: Parallel Subnet Arena + Transparent Quality Scoring
     arena_result = None
     if req.enable_arena:
-        _notify("Stage 2B — Running parallel Subnet Arena comparison (SN64 vs SN19)...")
+        _notify("Stage 2B — Running parallel Subnet Arena & scoring (SN64 vs SN19)...")
+        pos_hint = brief.positioning_statement if brief else req.prompt[:180]
         arena_prompt = (
             f"Product: {req.business_name}\n"
-            f"Positioning: {brief.positioning_statement}\n"
+            f"Positioning Hint: {pos_hint}\n"
             f"Audience: {req.target_audience}\n"
-            f"Top Signal: {signals[0].snippet if signals else req.prompt}"
+            f"Live Evidence:\n{signals_context}"
         )
         sim_a = (
-            f"[Demo Simulation — Primary] 1) Built on live signals, not stale weights.\n"
-            f"2) {req.business_name}: Evidence-backed launches for {req.target_audience}.\n"
-            "3) Zero lock-in, automatic cross-subnet resilience."
+            f"[Demo Simulation — Primary] 1) Positioning for {req.business_name} targeting {req.target_audience}: "
+            f"solve competitor gap around verifiable live data ({signals[0].url if signals else 'https://desearch.ai'}).\n"
+            "2) Launch benchmark brief & run A/B test.\n3) Measure conversion over 7 days."
         )
         sim_b = (
-            f"[Demo Simulation — Challenger] 1) Real-time X & Reddit intel meets rapid execution.\n"
-            f"2) Launch {req.business_name} in minutes with verifiable subnet telemetry.\n"
-            "3) Faster iteration across decentralized AI."
+            f"[Demo Simulation — Challenger] 1) Target {req.target_audience} pain points via rapid experimentation.\n"
+            "2) Ship transparent telemetry scorecard.\n3) Publish weekly evidence updates."
         )
         arena_result, arena_tel = active_router.run_arena(
-            task_label="Launch Hook Generation",
+            task_label="Evidence-to-Action Strategy Comparison",
             primary_key=req.primary_llm_subnet,
             system_prompt=SYSTEM_ARENA_PROMPT,
             user_prompt=arena_prompt,
             simulated_a=sim_a,
             simulated_b=sim_b,
+            execution_mode=req.execution_mode,
             timeout_seconds=req.timeout_seconds,
         )
         telemetry.extend(arena_tel)
+
+        if arena_result.primary_status in {"live", "simulated"}:
+            arena_result.primary_score = score_arena_strategy(arena_result.primary_output, req, signals)
+        if arena_result.secondary_status in {"live", "simulated"}:
+            arena_result.secondary_score = score_arena_strategy(arena_result.secondary_output, req, signals)
+
+        p_total = arena_result.primary_score.total_score if arena_result.primary_score else -1.0
+        s_total = arena_result.secondary_score.total_score if arena_result.secondary_score else -1.0
+        if p_total >= 0 or s_total >= 0:
+            arena_result.recommended_winner = (
+                f"SN{arena_result.primary_netuid} ({arena_result.primary_subnet})"
+                if p_total >= s_total
+                else f"SN{arena_result.secondary_netuid} ({arena_result.secondary_subnet})"
+            )
 
     # Stage 3: Generative Visual Asset (Corcel / SN18)
     visual_asset = None
     if req.enable_visuals:
         _notify("Stage 3/3 — Generating campaign hero visual (Corcel / SN18)...")
         corcel_key = get_api_key("CORCEL_API_KEY", keys)
+        img_prompt = (
+            brief.image_prompt
+            if brief
+            else f"Clean modern tech command center hero visual for {req.business_name}"
+        )
         visual_asset, visual_tel = generate_campaign_visual(
-            brief.image_prompt,
+            img_prompt,
             corcel_key,
+            execution_mode=req.execution_mode,
             timeout_seconds=max(req.timeout_seconds, 45.0),
         )
         telemetry.append(visual_tel)
+        if visual_tel.status == "error":
+            errors.append(visual_tel.detail)
 
     total_ms = round((time.perf_counter() - started) * 1000.0, 1)
+    total_cost = round(sum(t.cost_usd or 0.0 for t in telemetry), 6)
     distinct_live = sorted(
         {t.netuid for t in telemetry if t.status in {"live", "fallback_live"}}
     )
@@ -211,6 +272,8 @@ def run_submesh_pipeline(
         arena=arena_result,
         visual=visual_asset,
         telemetry=telemetry,
+        errors=errors,
         total_latency_ms=total_ms,
+        total_cost_usd=total_cost,
         distinct_live_netuids=distinct_live,
     )
