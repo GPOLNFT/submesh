@@ -1,8 +1,9 @@
-"""SubMesh — Decentralized Multi-Subnet Intelligence & Campaign Studio."""
+"""SubMesh — Decentralized Multi-Subnet Intelligence & Campaign Command Center."""
 
 from __future__ import annotations
 
 import base64
+import html
 import pandas as pd
 import streamlit as st
 
@@ -16,23 +17,99 @@ from subnets.gamma_discovery import (
 )
 
 st.set_page_config(
-    page_title="SubMesh — Bittensor Multi-Subnet Studio",
+    page_title="SubMesh — Bittensor Command Center",
     page_icon="🕸️",
     layout="wide",
 )
 
+CUSTOM_CSS = """
+<style>
+.stApp {
+    background: radial-gradient(circle at 15% 10%, rgba(139, 92, 246, 0.14), transparent 35%),
+                radial-gradient(circle at 85% 15%, rgba(56, 189, 248, 0.10), transparent 35%),
+                #0B0F19;
+}
+.submesh-hero {
+    background: linear-gradient(135deg, rgba(22, 30, 52, 0.92), rgba(15, 21, 38, 0.96));
+    border: 1px solid rgba(139, 92, 246, 0.28);
+    border-radius: 16px;
+    padding: 20px 24px;
+    margin-bottom: 18px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+.submesh-hero h1 {
+    margin: 0;
+    font-size: 1.85rem;
+    background: linear-gradient(90deg, #F8FAFC, #C4B5FD, #7DD3FC);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+.submesh-hero p {
+    margin: 6px 0 0 0;
+    color: #94A3B8;
+    font-size: 0.95rem;
+}
+.kpi-card {
+    background: rgba(18, 24, 41, 0.88);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 14px;
+    padding: 14px 16px;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22);
+}
+.kpi-label {
+    color: #94A3B8;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+.kpi-value {
+    color: #F8FAFC;
+    font-size: 1.5rem;
+    font-weight: 700;
+    margin-top: 4px;
+}
+.kpi-sub {
+    color: #38BDF8;
+    font-size: 0.8rem;
+    margin-top: 2px;
+}
+.routing-card {
+    background: rgba(15, 21, 38, 0.92);
+    border: 1px solid rgba(139, 92, 246, 0.25);
+    border-radius: 16px;
+    padding: 16px 20px;
+    margin: 12px 0 18px 0;
+}
+.health-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 10px;
+    margin-bottom: 6px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(148, 163, 184, 0.1);
+    font-size: 0.84rem;
+}
+.dot-live { color: #34D399; font-weight: 600; }
+.dot-demo { color: #94A3B8; font-weight: 500; }
+</style>
+"""
+
+
+def _inject_styles() -> None:
+    st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
+
 
 def _collect_runtime_keys() -> dict[str, str]:
-    """Render sidebar key inputs and return non-empty runtime overrides."""
-    st.sidebar.header("Subnet API Keys")
-    st.sidebar.caption(
-        "Keys entered here stay in session memory only. Leave blank to test in Demo Simulation Mode."
-    )
+    """Render sidebar subnet key inputs and live health status."""
+    st.sidebar.markdown("### SubMesh Console")
+    st.sidebar.caption("Session keys stay in memory only. Leave blank to preview in Demo Simulation Mode.")
 
     overrides: dict[str, str] = {}
     for spec in SUBNET_REGISTRY.values():
         has_env = bool(get_api_key(spec.env_key))
-        badge = "🟢 .env" if has_env else "⚪ demo"
+        badge = "🟢 Ready" if has_env else "⚪ Demo"
         val = st.sidebar.text_input(
             f"SN{spec.netuid} · {spec.name} ({badge})",
             type="password",
@@ -43,23 +120,136 @@ def _collect_runtime_keys() -> dict[str, str]:
             overrides[spec.env_key] = val.strip()
 
     has_tao = bool(get_api_key("TAOSTATS_API_KEY"))
-    tao_badge = "🟢 .env" if has_tao else "⚪ optional"
+    tao_badge = "🟢 Ready" if has_tao else "⚪ Optional"
     tao_val = st.sidebar.text_input(
         f"Taostats Gamma API ({tao_badge})",
         type="password",
         key="key_TAOSTATS_API_KEY",
-        help="Free API key from https://taostats.io/pro/ for Gamma service discovery.",
+        help="Free API key from https://taostats.io/pro/ for on-chain Gamma service discovery.",
     )
     if tao_val.strip():
         overrides["TAOSTATS_API_KEY"] = tao_val.strip()
 
+    st.sidebar.markdown("---")
+    st.sidebar.markdown("#### Subnet Health")
+    for spec in SUBNET_REGISTRY.values():
+        configured = bool(get_api_key(spec.env_key, overrides))
+        cls = "dot-live" if configured else "dot-demo"
+        label = "● Live Key" if configured else "○ Demo Mode"
+        st.sidebar.markdown(
+            f'<div class="health-row"><span><strong>SN{spec.netuid}</strong> {html.escape(spec.name)}</span>'
+            f'<span class="{cls}">{label}</span></div>',
+            unsafe_allow_html=True,
+        )
+
     return overrides
+
+
+def _render_kpi_strip(result: SubMeshRunResult | None) -> None:
+    """Render top 4 glass KPI cards reflecting real execution telemetry."""
+    if not result:
+        runtime_val, runtime_sub = "Ready", "Awaiting workflow run"
+        live_val, live_sub = "0 / 4", "Configure keys or run Demo"
+        calls_val, calls_sub = "0", "Telemetry ledger empty"
+        route_val, route_sub = "Auto-Failover", "SN64 ↔ SN19 armed"
+    else:
+        failovers = sum(1 for t in result.telemetry if t.routing_path == "fallback")
+        live_cnt = len(result.distinct_live_netuids)
+        runtime_val = f"{result.total_latency_ms:.0f} ms"
+        runtime_sub = "End-to-end execution"
+        live_val = f"{live_cnt} / 4"
+        live_sub = ", ".join(f"SN{n}" for n in result.distinct_live_netuids) or "Demo Simulation Mode"
+        calls_val = str(len(result.telemetry))
+        calls_sub = "Verified telemetry records"
+        route_val = f"{failovers} Failovers" if failovers else "Primary Clean"
+        route_sub = "Fallback triggered" if failovers else "0 errors on primary path"
+
+    cards = [
+        ("Total Runtime", runtime_val, runtime_sub),
+        ("Distinct Live Subnets", live_val, live_sub),
+        ("Subnet Calls Logged", calls_val, calls_sub),
+        ("Routing Health", route_val, route_sub),
+    ]
+    cols = st.columns(4)
+    for col, (lbl, val, sub) in zip(cols, cards):
+        col.markdown(
+            f'<div class="kpi-card"><div class="kpi-label">{html.escape(lbl)}</div>'
+            f'<div class="kpi-value">{html.escape(val)}</div>'
+            f'<div class="kpi-sub">{html.escape(sub)}</div></div>',
+            unsafe_allow_html=True,
+        )
+
+
+def _render_routing_map(result: SubMeshRunResult) -> None:
+    """Render a glowing SVG multi-subnet routing map reflecting the actual run path."""
+    used_fallback = any(t.routing_path == "fallback" for t in result.telemetry)
+    primary_netuid = 64 if result.request.primary_llm_subnet == "chutes" else 19
+    fallback_netuid = 19 if primary_netuid == 64 else 64
+    primary_color = "#EF4444" if used_fallback else "#8B5CF6"
+    fallback_color = "#F59E0B" if used_fallback else "#334155"
+    fallback_width = "3.5" if used_fallback else "1.5"
+    route_caption = (
+        f"● Live Routing Map — Automatic Failover Activated (SN{primary_netuid} → SN{fallback_netuid})"
+        if used_fallback
+        else f"● Live Routing Map — Primary Path Healthy (SN22 → SN{primary_netuid} → Visual/Export)"
+    )
+
+    svg = f"""
+    <div class="routing-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <span style="font-weight:600;color:#E2E8F0;">{html.escape(route_caption)}</span>
+        <span style="font-size:0.8rem;color:#94A3B8;">
+          <span style="color:#8B5CF6;">● Primary</span> &nbsp;
+          <span style="color:#38BDF8;">● Arena</span> &nbsp;
+          <span style="color:#F59E0B;">● Fallback</span>
+        </span>
+      </div>
+      <svg viewBox="0 0 920 175" width="100%" height="175" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="gMain" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#38BDF8"/>
+            <stop offset="100%" stop-color="#8B5CF6"/>
+          </linearGradient>
+        </defs>
+        <!-- Flow Paths -->
+        <path d="M 140 88 C 190 88, 195 88, 240 88" stroke="#38BDF8" stroke-width="3" fill="none"/>
+        <path d="M 390 88 C 440 88, 445 48, 495 48" stroke="{primary_color}" stroke-width="3.5" fill="none"/>
+        <path d="M 390 88 C 440 88, 445 132, 495 132" stroke="{fallback_color}" stroke-width="{fallback_width}" stroke-dasharray="6,4" fill="none"/>
+        <path d="M 655 48 C 705 48, 705 88, 750 88" stroke="{primary_color}" stroke-width="3" fill="none"/>
+        <path d="M 655 132 C 705 132, 705 88, 750 88" stroke="{fallback_color}" stroke-width="{fallback_width}" fill="none"/>
+
+        <!-- Node 1: Prompt Intake -->
+        <rect x="15" y="56" width="125" height="64" rx="12" fill="#131B2E" stroke="#38BDF8" stroke-width="1.5"/>
+        <text x="77" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">Prompt Intake</text>
+        <text x="77" y="103" fill="#94A3B8" font-size="11" text-anchor="middle">{html.escape(result.request.business_name[:16])}</text>
+
+        <!-- Node 2: SN22 -->
+        <rect x="240" y="56" width="150" height="64" rx="12" fill="#131B2E" stroke="#38BDF8" stroke-width="1.5"/>
+        <text x="315" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN22 · DeSearch</text>
+        <text x="315" y="103" fill="#38BDF8" font-size="11" text-anchor="middle">Live Web/X/Reddit</text>
+
+        <!-- Node 3A: Primary LLM -->
+        <rect x="495" y="16" width="160" height="62" rx="12" fill="#161D35" stroke="{primary_color}" stroke-width="1.8"/>
+        <text x="575" y="42" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN{primary_netuid} · Primary</text>
+        <text x="575" y="61" fill="#C4B5FD" font-size="11" text-anchor="middle">Strategy Synthesis</text>
+
+        <!-- Node 3B: Secondary / Fallback / Arena -->
+        <rect x="495" y="100" width="160" height="62" rx="12" fill="#131B2E" stroke="{fallback_color}" stroke-width="1.5"/>
+        <text x="575" y="126" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN{fallback_netuid} · Standby</text>
+        <text x="575" y="145" fill="#FBBF24" font-size="11" text-anchor="middle">Failover / Arena</text>
+
+        <!-- Node 4: Visual + Deliver -->
+        <rect x="750" y="56" width="155" height="64" rx="12" fill="#131B2E" stroke="#34D399" stroke-width="1.5"/>
+        <text x="827" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN18 &amp; Deliver ✓</text>
+        <text x="827" y="103" fill="#34D399" font-size="11" text-anchor="middle">Visual + Brief Export</text>
+      </svg>
+    </div>
+    """
+    st.markdown(svg, unsafe_allow_html=True)
 
 
 def _render_campaign_studio(runtime_keys: dict[str, str]) -> None:
     """Render the primary campaign prompt form and synthesized output view."""
-    st.subheader("Launch a Multi-Subnet Campaign Workflow")
-
     with st.expander("Routing & Execution Settings", expanded=False):
         col_r1, col_r2, col_r3, col_r4 = st.columns(4)
         primary_subnet = col_r1.selectbox(
@@ -68,7 +258,7 @@ def _render_campaign_studio(runtime_keys: dict[str, str]) -> None:
             format_func=lambda k: f"SN{SUBNET_REGISTRY[k].netuid} · {SUBNET_REGISTRY[k].name}",
         )
         enable_arena = col_r2.checkbox("Enable Subnet Arena (SN64 vs SN19)", value=True)
-        enable_visuals = col_r3.checkbox("Enable Hero Visual (Corcel)", value=True)
+        enable_visuals = col_r3.checkbox("Enable Hero Visual (Corcel SN18)", value=True)
         timeout_seconds = col_r4.slider("Timeout per Subnet (s)", min_value=10, max_value=90, value=35)
 
     with st.form("submesh_campaign_form"):
@@ -92,9 +282,9 @@ def _render_campaign_studio(runtime_keys: dict[str, str]) -> None:
                 "Launch a smart subscription specialty coffee & productivity desk kit for remote builders. "
                 "We need live market/competitor angles, positioning, social launch posts, and ad hooks."
             ),
-            height=100,
+            height=96,
         )
-        submitted = st.form_submit_button("Run Multi-Subnet Workflow", type="primary", use_container_width=True)
+        submitted = st.form_submit_button("Deploy Multi-Subnet Workflow", type="primary", use_container_width=True)
 
     if submitted:
         if len(business_name.strip()) < 2 or len(prompt.strip()) < 10:
@@ -113,12 +303,20 @@ def _render_campaign_studio(runtime_keys: dict[str, str]) -> None:
         )
 
         status_box = st.status("Orchestrating Bittensor Subnets...", expanded=True)
-
-        def _on_progress(msg: str) -> None:
-            status_box.write(msg)
-
-        result = run_submesh_pipeline(req, runtime_keys=runtime_keys, progress_cb=_on_progress)
+        result = run_submesh_pipeline(
+            req,
+            runtime_keys=runtime_keys,
+            progress_cb=status_box.write,
+        )
         st.session_state["last_result"] = result
+        history = st.session_state.setdefault("run_history", [])
+        history.append(
+            {
+                "Run": f"#{len(history) + 1} {req.business_name[:12]}",
+                "Total Latency (ms)": result.total_latency_ms,
+                "Live Subnets": len(result.distinct_live_netuids),
+            }
+        )
         status_box.update(
             label=f"Completed in {result.total_latency_ms:.0f} ms · Live Subnets: {len(result.distinct_live_netuids)}",
             state="complete",
@@ -129,6 +327,7 @@ def _render_campaign_studio(runtime_keys: dict[str, str]) -> None:
         st.info("Submit the form above to execute the 3-stage Bittensor workflow.")
         return
 
+    _render_routing_map(result)
     _render_result_details(result)
 
 
@@ -209,18 +408,11 @@ def _render_result_details(result: SubMeshRunResult) -> None:
 
 
 def _render_arena_and_telemetry() -> None:
-    """Render Subnet Arena side-by-side comparison and full Execution Telemetry Ledger."""
+    """Render Subnet Arena side-by-side comparison, latency pulse, and telemetry ledger."""
     result: SubMeshRunResult | None = st.session_state.get("last_result")
     if not result:
         st.info("Run a workflow in the Campaign Studio tab to inspect Subnet Arena and Telemetry.")
         return
-
-    failovers = sum(1 for t in result.telemetry if t.routing_path == "fallback")
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Total Runtime", f"{result.total_latency_ms:.0f} ms")
-    m2.metric("Distinct Live Netuids", len(result.distinct_live_netuids))
-    m3.metric("Subnet Calls Logged", len(result.telemetry))
-    m4.metric("Failover Events", failovers)
 
     if result.arena:
         st.subheader(f"Subnet Arena — {result.arena.task_label}")
@@ -246,9 +438,18 @@ def _render_arena_and_telemetry() -> None:
                 )
                 st.write(result.arena.secondary_output)
 
-    st.subheader("Bittensor Execution Telemetry Ledger")
-    rows = [t.model_dump() for t in result.telemetry]
-    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+    c_chart, c_table = st.columns([1, 2])
+    with c_chart:
+        st.subheader("Latency Pulse")
+        tel_df = pd.DataFrame(
+            [{"Subnet": f"SN{t.netuid}", "Latency (ms)": t.latency_ms} for t in result.telemetry]
+        )
+        st.bar_chart(tel_df, x="Subnet", y="Latency (ms)", color="#8B5CF6", use_container_width=True)
+
+    with c_table:
+        st.subheader("Bittensor Execution Telemetry Ledger")
+        rows = [t.model_dump() for t in result.telemetry]
+        st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
 
 
 def _render_gamma_explorer(runtime_keys: dict[str, str]) -> None:
@@ -296,12 +497,19 @@ def _render_gamma_explorer(runtime_keys: dict[str, str]) -> None:
 
 def main() -> None:
     """Application entrypoint."""
-    st.title("SubMesh")
-    st.caption(
-        "Decentralized Multi-Subnet Intelligence & Campaign Studio · 2026 Bittensor Global Hackathon (Track 3)"
+    _inject_styles()
+    runtime_keys = _collect_runtime_keys()
+
+    st.markdown(
+        '<div class="submesh-hero">'
+        "<h1>SubMesh Command Center</h1>"
+        "<p>Orchestrate live Bittensor Subnets, automatic failover routing, parallel Subnet Arena benchmarks, and verifiable telemetry.</p>"
+        "</div>",
+        unsafe_allow_html=True,
     )
 
-    runtime_keys = _collect_runtime_keys()
+    _render_kpi_strip(st.session_state.get("last_result"))
+    st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
 
     tab_studio, tab_arena, tab_explorer = st.tabs(
         ["Campaign Studio", "Subnet Arena & Telemetry", "On-Chain Service Explorer"]
