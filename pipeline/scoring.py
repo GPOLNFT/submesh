@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from urllib.parse import urlparse
 
 from pipeline.schemas import ArenaStrategyScore, CampaignRequest, SearchSignal
 
@@ -16,6 +17,23 @@ GENERIC_BOILERPLATE = (
 )
 
 
+def _signal_url_matched(url: str, text_lower: str) -> bool:
+    """Return True only when this specific signal URL or its domain+path appears in text."""
+    clean = url.strip().lower()
+    if not clean:
+        return False
+    if clean in text_lower:
+        return True
+    parsed = urlparse(clean)
+    host = (parsed.netloc or "").removeprefix("www.")
+    if not host:
+        return False
+    path = parsed.path.rstrip("/")
+    if path and path != "/":
+        return f"{host}{path}" in text_lower
+    return host in text_lower
+
+
 def score_arena_strategy(
     output_text: str,
     req: CampaignRequest,
@@ -25,16 +43,18 @@ def score_arena_strategy(
     text_lower = output_text.lower()
     words = re.findall(r"\b\w+\b", text_lower)
 
-    # 1. Evidence support (30 pts): references live signal keywords, URLs, or source names
-    signal_urls = [s.url for s in signals if s.url]
-    url_hits = sum(1 for u in signal_urls if u.lower() in text_lower or "http" in text_lower)
+    # 1. Evidence support (30 pts): per-source URL attribution + distinct signal term grounding
+    distinct_urls = list({s.url for s in signals if s.url})
+    url_hits = sum(1 for u in distinct_urls if _signal_url_matched(u, text_lower))
     signal_terms = {
         w
         for s in signals
         for w in re.findall(r"\b[a-z0-9]{5,}\b", f"{s.title} {s.snippet}".lower())
     }
     term_overlap = len(signal_terms & set(words))
-    evidence_pts = min(30.0, url_hits * 8.0 + min(18.0, term_overlap * 1.8))
+    url_pts = min(15.0, url_hits * 7.5)
+    term_pts = min(15.0, term_overlap * 1.8)
+    evidence_pts = min(30.0, url_pts + term_pts)
 
     # 2. Problem solving quality (25 pts): discusses pain points, competitors, differentiation
     problem_keywords = ("gap", "competitor", "pain", "problem", "risk", "advantage", "position")
@@ -42,7 +62,7 @@ def score_arena_strategy(
     length_bonus = 7.0 if len(words) >= 60 else (len(words) / 60.0) * 7.0
     problem_pts = min(25.0, prob_hits * 3.0 + length_bonus)
 
-    # 3. Actionability (20 pts): numbered steps, concrete metrics/timelines, clear deliverables
+    # 3. Actionability (20 pts): numbered steps, concrete timelines, clear deliverables
     step_markers = len(re.findall(r"(?:^|\n)\s*(?:\d+[.)]|[-*]|day\s*\d+)", text_lower))
     action_verbs = sum(
         1 for v in ("launch", "test", "publish", "measure", "ship", "target", "run") if v in text_lower
@@ -62,8 +82,8 @@ def score_arena_strategy(
 
     total = round(evidence_pts + problem_pts + action_pts + audience_pts + originality_pts, 1)
     rationale = (
-        f"Heuristic check: {term_overlap} signal term matches, {step_markers} structured steps, "
-        f"{aud_hits} audience term matches, {boilerplate_hits} generic hype phrases."
+        f"{url_hits}/{len(distinct_urls)} cited URLs · {term_overlap} signal terms · "
+        f"{step_markers} structured steps · {aud_hits} audience matches · {boilerplate_hits} hype phrases"
     )
     return ArenaStrategyScore(
         evidence_support=round(evidence_pts, 1),

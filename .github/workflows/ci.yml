@@ -2,7 +2,7 @@ name: SubMesh CI
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "feature/*"]
   pull_request:
     branches: ["main"]
 
@@ -20,6 +20,6 @@ jobs:
           pip install -r requirements.txt
       - name: Compile check
         run: |
-          python -m py_compile app.py config.py pipeline/schemas.py pipeline/scoring.py pipeline/workflow.py pipeline/report.py subnets/openai_subnet.py subnets/desearch_sn22.py subnets/corcel_media.py subnets/gamma_discovery.py subnets/router.py
+          python -m py_compile app.py config.py pipeline/schemas.py pipeline/scoring.py pipeline/workflow.py pipeline/report.py subnets/openai_subnet.py subnets/desearch_sn22.py subnets/corcel_media.py subnets/gamma_discovery.py subnets/health.py subnets/router.py ui/theme.py ui/components.py
       - name: Run pytest suite
         run: pytest -v

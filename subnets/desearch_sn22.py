@@ -5,15 +5,24 @@ from __future__ import annotations
 import asyncio
 import time
 from typing import Any, Literal
+from urllib.parse import urlparse
 
 from config import SUBNET_REGISTRY
 from pipeline.schemas import SearchSignal, SubnetTelemetry
 
 
 def _clean_url(raw_url: Any) -> str:
-    """Return validated HTTP(S) URL or empty string."""
+    """Parse and validate HTTP(S) URL with a real hostname; return '' if invalid."""
     val = str(raw_url or "").strip()
-    return val if val.startswith(("http://", "https://")) else ""
+    if not val or any(ch.isspace() for ch in val):
+        return ""
+    parsed = urlparse(val)
+    if parsed.scheme not in {"http", "https"}:
+        return ""
+    host = parsed.hostname or ""
+    if not host or ("." not in host and host != "localhost"):
+        return ""
+    return val
 
 
 def normalize_desearch_payload(raw: Any) -> tuple[list[SearchSignal], float | None]:
