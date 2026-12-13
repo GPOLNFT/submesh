@@ -12,6 +12,8 @@ from pipeline.schemas import CampaignRequest, SubMeshRunResult
 from pipeline.workflow import run_submesh_pipeline
 from subnets.gamma_discovery import (
     discover_via_bittensor_sdk,
+    fetch_chutes_live_models,
+    fetch_finney_chain_status,
     fetch_gamma_services_via_taostats,
 )
 from subnets.health import SubnetHealthStatus, check_all_subnets_health
@@ -234,6 +236,32 @@ def _render_network_view(runtime_keys: dict[str, str], health_map: dict[str, Sub
             f'<tbody>{"".join(rows_html)}</tbody></table></div>',
             unsafe_allow_html=True,
         )
+
+    st.markdown("---")
+    st.subheader("Free Keyless Bittensor Mainnet & SN64 Telemetry")
+    st.caption("Works immediately with zero API keys: queries public Finney JSON-RPC and live Subnet 64 model registry.")
+    if st.button("Fetch Live Finney Block & SN64 Models (Free)", use_container_width=True):
+        with st.spinner("Querying Bittensor Finney mainnet & SN64 Chutes..."):
+            fin_info, fin_msg, fin_ms = fetch_finney_chain_status()
+            ch_rows, ch_msg, ch_ms = fetch_chutes_live_models()
+        st.session_state["finney_info"] = fin_info
+        st.session_state["finney_msg"] = f"{fin_msg} ({fin_ms:.0f} ms)"
+        st.session_state["chutes_catalog"] = ch_rows
+        st.session_state["chutes_msg"] = f"{ch_msg} ({ch_ms:.0f} ms)"
+
+    if st.session_state.get("finney_msg"):
+        st.success(st.session_state["finney_msg"])
+        fin_info = st.session_state.get("finney_info") or {}
+        if fin_info:
+            f1, f2, f3 = st.columns(3)
+            f1.metric("Chain", str(fin_info.get("chain", "Bittensor")))
+            f2.metric("Live Finney Block", f"#{fin_info.get('block_number', 0):,}")
+            f3.metric("RPC Peers", str(fin_info.get("peers", "n/a")))
+
+    if st.session_state.get("chutes_msg"):
+        st.info(st.session_state["chutes_msg"])
+        if st.session_state.get("chutes_catalog"):
+            st.dataframe(pd.DataFrame(st.session_state["chutes_catalog"]), use_container_width=True, hide_index=True)
 
     st.markdown("---")
     st.subheader("On-Chain Gamma & Runtime V498 Discovery")

@@ -40,7 +40,7 @@ SUBNET_REGISTRY: dict[str, SubnetSpec] = {
         netuid=64,
         role="Serverless Open-Weight LLM Inference",
         base_url="https://llm.chutes.ai/v1",
-        default_model=os.getenv("CHUTES_MODEL", "deepseek-ai/DeepSeek-V3"),
+        default_model=os.getenv("CHUTES_MODEL", "Qwen/Qwen3.8-27B-TEE"),
         env_key="CHUTES_API_KEY",
         docs_url="https://chutes.ai",
     ),

@@ -1,4 +1,4 @@
-"""On-chain Bittensor Gamma & Runtime V498 service discovery utilities."""
+"""On-chain Bittensor Finney RPC, public SN64 catalog, and Gamma/V498 service discovery."""
 
 from __future__ import annotations
 
@@ -8,6 +8,84 @@ from typing import Any
 import httpx
 
 from config import TAOSTATS_BASE_URL
+
+FINNEY_PUBLIC_RPC = "https://bittensor-finney.api.onfinality.io/public"
+CHUTES_MODELS_URL = "https://llm.chutes.ai/v1/models"
+
+
+def fetch_finney_chain_status(
+    *,
+    timeout_seconds: float = 10.0,
+    transport: httpx.BaseTransport | None = None,
+) -> tuple[dict[str, Any], str, float]:
+    """Query free, keyless Bittensor Finney mainnet JSON-RPC for live chain/block telemetry."""
+    started = time.perf_counter()
+    try:
+        with httpx.Client(timeout=timeout_seconds, transport=transport) as client:
+            chain_resp = client.post(
+                FINNEY_PUBLIC_RPC,
+                json={"jsonrpc": "2.0", "id": 1, "method": "system_chain", "params": []},
+            )
+            hdr_resp = client.post(
+                FINNEY_PUBLIC_RPC,
+                json={"jsonrpc": "2.0", "id": 2, "method": "chain_getHeader", "params": []},
+            )
+            health_resp = client.post(
+                FINNEY_PUBLIC_RPC,
+                json={"jsonrpc": "2.0", "id": 3, "method": "system_health", "params": []},
+            )
+        elapsed_ms = round((time.perf_counter() - started) * 1000.0, 1)
+
+        if chain_resp.status_code >= 400 or hdr_resp.status_code >= 400:
+            return {}, f"Finney RPC HTTP {chain_resp.status_code}/{hdr_resp.status_code}", elapsed_ms
+
+        chain_name = str(chain_resp.json().get("result", "Bittensor"))
+        block_hex = str(hdr_resp.json().get("result", {}).get("number", "0x0"))
+        block_number = int(block_hex, 16)
+        health = health_resp.json().get("result", {}) if health_resp.status_code < 400 else {}
+
+        info = {
+            "chain": chain_name,
+            "block_number": block_number,
+            "peers": health.get("peers", "n/a"),
+            "is_syncing": health.get("isSyncing", False),
+            "rpc_endpoint": FINNEY_PUBLIC_RPC,
+        }
+        return info, f"Connected live to {chain_name} Finney block #{block_number:,}.", elapsed_ms
+    except Exception as exc:
+        elapsed_ms = round((time.perf_counter() - started) * 1000.0, 1)
+        return {}, f"Finney RPC query failed: {exc}", elapsed_ms
+
+
+def fetch_chutes_live_models(
+    *,
+    timeout_seconds: float = 10.0,
+    transport: httpx.BaseTransport | None = None,
+) -> tuple[list[dict[str, Any]], str, float]:
+    """Fetch public live open-weight models currently hosted on Subnet 64 (Chutes)."""
+    started = time.perf_counter()
+    try:
+        with httpx.Client(timeout=timeout_seconds, transport=transport) as client:
+            resp = client.get(CHUTES_MODELS_URL)
+        elapsed_ms = round((time.perf_counter() - started) * 1000.0, 1)
+
+        if resp.status_code >= 400:
+            return [], f"Chutes catalog HTTP {resp.status_code}", elapsed_ms
+
+        raw_models = resp.json().get("data", [])
+        rows = [
+            {
+                "Model ID": m.get("id", ""),
+                "Owner": m.get("owned_by", "chutes"),
+                "Max Context": m.get("context_length") or m.get("max_model_len") or "—",
+            }
+            for m in raw_models
+            if isinstance(m, dict) and m.get("id")
+        ]
+        return rows, f"Fetched {len(rows)} live Subnet 64 models (no API key required).", elapsed_ms
+    except Exception as exc:
+        elapsed_ms = round((time.perf_counter() - started) * 1000.0, 1)
+        return [], f"Chutes model catalog failed: {exc}", elapsed_ms
 
 
 def fetch_gamma_services_via_taostats(
@@ -39,7 +117,6 @@ def fetch_gamma_services_via_taostats(
         if not isinstance(rows, list):
             rows = []
 
-        # Enrich with subnet Gamma status if available
         if sub_resp.status_code < 400 and not rows:
             sub_json = sub_resp.json()
             sub_rows = sub_json.get("data", sub_json) if isinstance(sub_json, dict) else sub_json
@@ -59,7 +136,7 @@ def discover_via_bittensor_sdk(network: str = "finney") -> tuple[list[dict[str, 
     except ImportError:
         return (
             [],
-            "Native `bittensor` SDK is not installed in this Windows environment (prebuilt wheels target Linux/macOS/WSL2). Use Taostats Gamma Explorer above or deploy on Linux.",
+            "Native `bittensor` SDK is not installed in this Windows environment (prebuilt wheels target Linux/macOS/WSL2). Use Finney Public RPC or Taostats Gamma Explorer above.",
         )
 
     if not hasattr(bt, "services") or not hasattr(bt.services, "discover"):

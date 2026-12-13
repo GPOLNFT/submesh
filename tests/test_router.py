@@ -18,6 +18,7 @@ from pipeline.scoring import score_arena_strategy
 from pipeline.workflow import run_submesh_pipeline
 from subnets.corcel_media import generate_campaign_visual
 from subnets.desearch_sn22 import _clean_url, fetch_live_intelligence, normalize_desearch_payload
+from subnets.gamma_discovery import fetch_chutes_live_models, fetch_finney_chain_status
 from subnets.health import check_subnet_health
 from subnets.openai_subnet import OpenAICallResult, SubnetCallError, call_openai_compatible_subnet
 from subnets.router import MultiSubnetRouter, RouterExecutionError
@@ -361,3 +362,31 @@ def test_arena_excludes_errored_subnet_from_scoring() -> None:
     assert result.arena.primary_score is not None
     assert result.arena.secondary_score is None
     assert "Only SN64" in result.arena.recommended_winner
+
+
+def test_keyless_finney_rpc_and_chutes_catalog() -> None:
+    def rpc_handler(req: httpx.Request) -> httpx.Response:
+        body = json.loads(req.content.decode("utf-8"))
+        method = body["method"]
+        if method == "system_chain":
+            return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": "Bittensor"})
+        if method == "chain_getHeader":
+            return httpx.Response(200, json={"jsonrpc": "2.0", "id": 2, "result": {"number": "0x9440a0"}})
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": 3, "result": {"peers": 24, "isSyncing": False}})
+
+    info, msg, _ = fetch_finney_chain_status(transport=httpx.MockTransport(rpc_handler))
+    assert info["chain"] == "Bittensor"
+    assert info["block_number"] == 0x9440A0
+    assert info["peers"] == 24
+    assert "Finney" in msg
+
+    cat_transport = httpx.MockTransport(
+        lambda req: httpx.Response(
+            200,
+            json={"data": [{"id": "Qwen/Qwen3.8-27B-TEE", "owned_by": "chutes"}]},
+        )
+    )
+    rows, cat_msg, _ = fetch_chutes_live_models(transport=cat_transport)
+    assert len(rows) == 1
+    assert rows[0]["Model ID"] == "Qwen/Qwen3.8-27B-TEE"
+    assert "Subnet 64" in cat_msg
