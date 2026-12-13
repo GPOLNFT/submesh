@@ -55,8 +55,8 @@ def score_arena_strategy(
 ) -> ArenaStrategyScore:
     """Score an Arena strategy using repeatable rule-based criteria (not an external LLM)."""
     text_lower = output_text.lower()
-    # Deduplicate sentences to prevent score inflation from repeated copy
-    raw_lines = [ln.strip() for ln in re.split(r"[\n.!?]+", text_lower) if ln.strip()]
+    # Deduplicate sentences/lines (preserve dots inside URLs) to prevent copy-paste inflation
+    raw_lines = [ln.strip() for ln in re.split(r"(?:\n|(?<=[.!?])\s+)", text_lower) if ln.strip()]
     unique_text = " ".join(dict.fromkeys(raw_lines))
     words = re.findall(r"\b\w+\b", unique_text)
     unique_word_set = set(words)
