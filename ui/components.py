@@ -1,0 +1,307 @@
+"""Reusable HTML/SVG SaaS UI components for SubMesh."""
+
+from __future__ import annotations
+
+import html
+import streamlit as st
+
+from config import SUBNET_REGISTRY, get_api_key
+from pipeline.schemas import ArenaComparison, SearchSignal, SubMeshRunResult
+from subnets.health import SubnetHealthStatus
+
+_STATUS_PILL_CLASS = {
+    "live": "sm-pill-cyan",
+    "verified_live": "sm-pill-cyan",
+    "fallback_live": "sm-pill-amber",
+    "simulated": "sm-pill-slate",
+    "auth_error": "sm-pill-rose",
+    "offline": "sm-pill-rose",
+    "error": "sm-pill-rose",
+    "no_key": "sm-pill-slate",
+}
+
+
+def status_pill(status: str, label: str | None = None) -> str:
+    """Return an HTML status pill badge."""
+    cls = _STATUS_PILL_CLASS.get(status, "sm-pill-slate")
+    text = label or status.replace("_", " ").upper()
+    return f'<span class="sm-pill {cls}">{html.escape(text)}</span>'
+
+
+def render_sidebar_brand(mode_label: str, runtime_keys: dict[str, str], health_map: dict[str, SubnetHealthStatus]) -> str:
+    """Render branded left navigation sidebar and real subnet health indicators."""
+    st.sidebar.markdown(
+        '<div style="display:flex;align-items:center;gap:10px;padding:4px 0 12px 0;">'
+        '<svg width="32" height="32" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">'
+        '<rect width="36" height="36" rx="10" fill="#172434" stroke="#25D9CE" stroke-width="1.4"/>'
+        '<circle cx="11" cy="18" r="3" fill="#25D9CE"/><circle cx="25" cy="11" r="3" fill="#9875F5"/>'
+        '<circle cx="25" cy="25" r="3" fill="#25D9CE"/>'
+        '<path d="M13.5 16.5L22.5 12.2M13.5 19.5L22.5 23.8" stroke="#94A3B8" stroke-width="1.6"/>'
+        '</svg>'
+        '<div><div style="font-weight:700;font-size:1.05rem;color:#F8FAFC;letter-spacing:0.04em;">SUBMESH</div>'
+        f'<div style="font-size:0.72rem;color:#25D9CE;">● {html.escape(mode_label)}</div></div>'
+        '</div>',
+        unsafe_allow_html=True,
+    )
+
+    page = st.sidebar.radio(
+        "Workspace Navigation",
+        options=[
+            "Intelligence Studio",
+            "Subnet Arena",
+            "Evidence Library",
+            "Execution Ledger",
+            "Network & Health",
+            "Settings & Keys",
+        ],
+        label_visibility="collapsed",
+    )
+
+    st.sidebar.markdown("---")
+    st.sidebar.markdown(
+        '<div style="font-size:0.72rem;color:#94A3B8;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">'
+        'Subnet Network</div>',
+        unsafe_allow_html=True,
+    )
+    for spec in SUBNET_REGISTRY.values():
+        h = health_map.get(spec.key)
+        if h:
+            pill = status_pill(h.status, h.status.replace("_", " "))
+        elif get_api_key(spec.env_key, runtime_keys):
+            pill = status_pill("simulated", "Key Set (Unverified)")
+        else:
+            pill = status_pill("no_key", "No Key")
+
+        st.sidebar.markdown(
+            f'<div class="health-item"><span><strong>SN{spec.netuid}</strong> {html.escape(spec.name)}</span>{pill}</div>',
+            unsafe_allow_html=True,
+        )
+
+    return page
+
+
+def render_top_header(page_title: str, subtitle: str, result: SubMeshRunResult | None) -> None:
+    """Render top Command Center header and 4 KPI cards."""
+    if result:
+        badge = (
+            status_pill("live", f"{len(result.distinct_live_netuids)} Live Subnets")
+            if result.distinct_live_netuids
+            else status_pill(
+                "error" if result.errors else "simulated",
+                f"{result.request.execution_mode.upper()} Mode",
+            )
+        )
+    else:
+        badge = status_pill("cyan", "Evidence to Action")
+
+    st.markdown(
+        f'<div class="sm-header">'
+        f'<div><span class="sm-pill sm-pill-cyan">SUBMESH · BITTENSOR COMMAND CENTER</span>'
+        f'<h1>{html.escape(page_title)}</h1><p>{html.escape(subtitle)}</p></div>'
+        f'<div>{badge}</div>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+
+    if not result:
+        cards = [
+            ("Subnet Integrations", "04", "SN22 · SN64 · SN19 · SN18"),
+            ("Verified Live Subnets", "—", "Run Live or Demo workflow"),
+            ("Total Runtime", "—", "Awaiting execution"),
+            ("Tracked Cost", "$—", "API usage metadata"),
+        ]
+    else:
+        failovers = sum(1 for t in result.telemetry if t.routing_path == "fallback")
+        cards = [
+            ("Execution Mode", result.request.execution_mode.upper(), f"{len(result.telemetry)} calls logged"),
+            (
+                "Verified Live Subnets",
+                f"{len(result.distinct_live_netuids)} / 4",
+                ", ".join(f"SN{n}" for n in result.distinct_live_netuids) or "0 live subnets",
+            ),
+            ("Total Runtime", f"{result.total_latency_ms:.0f} ms", f"{failovers} failover(s) triggered"),
+            ("Tracked Cost", f"${result.total_cost_usd:.4f}", "Recorded API metadata"),
+        ]
+
+    cols = st.columns(4)
+    for col, (lbl, val, sub) in zip(cols, cards):
+        col.markdown(
+            f'<div class="kpi-card"><div class="kpi-label">{html.escape(lbl)}</div>'
+            f'<div class="kpi-value">{html.escape(val)}</div>'
+            f'<div class="kpi-sub">{html.escape(sub)}</div></div>',
+            unsafe_allow_html=True,
+        )
+    st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
+
+
+def render_animated_network_map(result: SubMeshRunResult) -> None:
+    """Render an animated SVG topology map reflecting real routing and status."""
+    used_fallback = any(t.routing_path == "fallback" for t in result.telemetry)
+    primary_netuid = 64 if result.request.primary_llm_subnet == "chutes" else 19
+    fallback_netuid = 19 if primary_netuid == 64 else 64
+
+    p_stroke = "#FB7185" if used_fallback else "#9875F5"
+    f_stroke = "#FBBF24" if used_fallback else "#334155"
+    p_cls = "" if used_fallback else "flow-anim"
+    f_cls = "flow-anim" if used_fallback else ""
+    caption = (
+        f"Live Topology — Automatic Failover Triggered (SN{primary_netuid} -> SN{fallback_netuid})"
+        if used_fallback
+        else f"Live Topology — Primary Path ({result.request.execution_mode.upper()} Mode)"
+    )
+
+    st.markdown(
+        f"""
+        <div class="sm-panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+            <span style="font-weight:600;color:#F8FAFC;">● {html.escape(caption)}</span>
+            <span style="font-size:0.78rem;color:#94A3B8;">
+              <span style="color:#25D9CE;">● Evidence</span> &nbsp;
+              <span style="color:#9875F5;">● Primary</span> &nbsp;
+              <span style="color:#FBBF24;">● Fallback</span>
+            </span>
+          </div>
+          <svg viewBox="0 0 920 175" width="100%" height="175" xmlns="http://www.w3.org/2000/svg">
+            <path class="flow-anim" d="M 145 88 C 190 88, 195 88, 240 88" stroke="#25D9CE" stroke-width="2.6" fill="none"/>
+            <path class="{p_cls}" d="M 395 88 C 445 88, 445 48, 495 48" stroke="{p_stroke}" stroke-width="3" fill="none"/>
+            <path class="{f_cls}" d="M 395 88 C 445 88, 445 130, 495 130" stroke="{f_stroke}" stroke-width="2.6" fill="none"/>
+            <path class="{p_cls}" d="M 660 48 C 705 48, 705 88, 750 88" stroke="{p_stroke}" stroke-width="2.6" fill="none"/>
+            <path class="{f_cls}" d="M 660 130 C 705 130, 705 88, 750 88" stroke="{f_stroke}" stroke-width="2.6" fill="none"/>
+
+            <rect x="15" y="56" width="130" height="64" rx="12" fill="#172434" stroke="#25D9CE" stroke-width="1.5"/>
+            <text x="80" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">Decision Prompt</text>
+            <text x="80" y="103" fill="#94A3B8" font-size="11" text-anchor="middle">{html.escape(result.request.business_name[:16])}</text>
+
+            <rect x="240" y="56" width="155" height="64" rx="12" fill="#172434" stroke="#25D9CE" stroke-width="1.5"/>
+            <text x="317" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN22 · DeSearch</text>
+            <text x="317" y="103" fill="#25D9CE" font-size="11" text-anchor="middle">Live Web / X / Reddit</text>
+
+            <rect x="495" y="16" width="165" height="62" rx="12" fill="#172434" stroke="{p_stroke}" stroke-width="1.7"/>
+            <text x="577" y="42" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN{primary_netuid} · Primary</text>
+            <text x="577" y="61" fill="#C4B5FD" font-size="11" text-anchor="middle">Strategy Synthesis</text>
+
+            <rect x="495" y="99" width="165" height="62" rx="12" fill="#172434" stroke="{f_stroke}" stroke-width="1.5"/>
+            <text x="577" y="125" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN{fallback_netuid} · Standby</text>
+            <text x="577" y="144" fill="#FBBF24" font-size="11" text-anchor="middle">Failover / Arena</text>
+
+            <rect x="750" y="56" width="155" height="64" rx="12" fill="#172434" stroke="#25D9CE" stroke-width="1.5"/>
+            <text x="827" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN18 &amp; Report ✓</text>
+            <text x="827" y="103" fill="#25D9CE" font-size="11" text-anchor="middle">Visual + PDF/HTML</text>
+          </svg>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def render_evidence_cards(signals: list[SearchSignal]) -> None:
+    """Render retrieved SN22 evidence signals as responsive glass cards."""
+    if not signals:
+        st.warning("No evidence signals were retrieved in this run.")
+        return
+
+    cards_html = []
+    for sig in signals:
+        src_badge = status_pill("live" if sig.source == "web" else "fallback_live" if sig.source == "x" else "simulated", sig.source.upper())
+        link_html = (
+            f'<a href="{html.escape(sig.url)}" target="_blank">Open Source ↗</a>'
+            if sig.url
+            else "<span>No URL</span>"
+        )
+        cards_html.append(
+            f'<div class="ev-card">'
+            f'<div>{src_badge}</div>'
+            f'<div class="ev-title">{html.escape(sig.title)}</div>'
+            f'<div class="ev-snippet">{html.escape(sig.snippet)}</div>'
+            f'<div class="ev-meta"><span>Date: {html.escape(sig.published_at or "n/a")}</span>{link_html}</div>'
+            f'</div>'
+        )
+    st.markdown(f'<div class="sm-grid-2">{"".join(cards_html)}</div>', unsafe_allow_html=True)
+
+
+def render_arena_visual_comparison(arena: ArenaComparison) -> None:
+    """Render visual heuristic score bars + side-by-side strategy panels."""
+    if arena.recommended_winner:
+        st.success(f"Recommended Strategy (Rule-Based Heuristic): **{arena.recommended_winner}**")
+
+    if arena.primary_score and arena.secondary_score:
+        p = arena.primary_score
+        s = arena.secondary_score
+        metrics = [
+            ("Evidence Support (30)", p.evidence_support, s.evidence_support, 30.0),
+            ("Problem Solving (25)", p.problem_solving, s.problem_solving, 25.0),
+            ("Actionability (20)", p.actionability, s.actionability, 20.0),
+            ("Audience Fit (15)", p.audience_fit, s.audience_fit, 15.0),
+            ("Originality (10)", p.originality, s.originality, 10.0),
+        ]
+        bars_html = []
+        for label, va, vb, max_v in metrics:
+            pa = min(100.0, (va / max_v) * 100.0)
+            pb = min(100.0, (vb / max_v) * 100.0)
+            bars_html.append(
+                f'<div style="margin-bottom:8px;">'
+                f'<div style="display:flex;justify-content:space-between;font-size:0.8rem;color:#CBD5E1;">'
+                f'<span>{html.escape(label)}</span>'
+                f'<span class="mono">SN{arena.primary_netuid}: {va:.1f} &nbsp;|&nbsp; SN{arena.secondary_netuid}: {vb:.1f}</span>'
+                f'</div>'
+                f'<div class="bar-track"><div class="bar-fill-a" style="width:{pa:.1f}%;"></div></div>'
+                f'<div class="bar-track"><div class="bar-fill-b" style="width:{pb:.1f}%;"></div></div>'
+                f'</div>'
+            )
+        st.markdown(
+            f'<div class="sm-panel">'
+            f'<div style="font-weight:600;margin-bottom:10px;color:#F8FAFC;">'
+            f'Visual Criteria Breakdown — '
+            f'<span style="color:#25D9CE;">■ SN{arena.primary_netuid} ({p.total_score}/100)</span> &nbsp;'
+            f'<span style="color:#9875F5;">■ SN{arena.secondary_netuid} ({s.total_score}/100)</span>'
+            f'</div>{"".join(bars_html)}</div>',
+            unsafe_allow_html=True,
+        )
+
+    c1, c2 = st.columns(2)
+    for col, title, status, model, lat, output, score in [
+        (c1, f"SN{arena.primary_netuid} · {arena.primary_subnet}", arena.primary_status, arena.primary_model, arena.primary_latency_ms, arena.primary_output, arena.primary_score),
+        (c2, f"SN{arena.secondary_netuid} · {arena.secondary_subnet}", arena.secondary_status, arena.secondary_model, arena.secondary_latency_ms, arena.secondary_output, arena.secondary_score),
+    ]:
+        with col:
+            score_line = f"{score.total_score}/100" if score else "Not scored (error)"
+            st.markdown(
+                f'<div class="sm-panel">'
+                f'<div style="display:flex;justify-content:space-between;align-items:center;">'
+                f'<strong>{html.escape(title)}</strong>{status_pill(status)}'
+                f'</div>'
+                f'<div style="font-size:0.78rem;color:#94A3B8;margin:6px 0 10px 0;" class="mono">'
+                f'{html.escape(model)} · {lat:.1f} ms · Score: {html.escape(score_line)}'
+                f'</div>'
+                f'<div style="font-size:0.88rem;color:#E2E8F0;white-space:pre-wrap;">{html.escape(output)}</div>'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
+
+
+def render_telemetry_table(result: SubMeshRunResult) -> None:
+    """Render styled HTML Execution Telemetry Ledger with status pills."""
+    rows_html = []
+    for t in result.telemetry:
+        cost_str = f"${t.cost_usd:.4f}" if t.cost_usd is not None else "—"
+        tok_str = str(t.tokens_used) if t.tokens_used is not None else "—"
+        rows_html.append(
+            "<tr>"
+            f"<td>{html.escape(t.step_name)}</td>"
+            f"<td><strong>SN{t.netuid}</strong> · {html.escape(t.subnet_name)}</td>"
+            f'<td class="mono">{html.escape(t.model_or_endpoint)}</td>'
+            f'<td class="mono">{t.latency_ms:.1f} ms</td>'
+            f'<td class="mono">{tok_str}</td>'
+            f'<td class="mono">{cost_str}</td>'
+            f"<td>{html.escape(t.routing_path)}</td>"
+            f"<td>{status_pill(t.status)}</td>"
+            f'<td style="color:#94A3B8;">{html.escape(t.detail)}</td>'
+            "</tr>"
+        )
+    st.markdown(
+        '<div class="sm-table-wrap"><table class="sm-table">'
+        "<thead><tr><th>Step</th><th>Subnet</th><th>Model / Endpoint</th><th>Latency</th>"
+        "<th>Tokens</th><th>Cost</th><th>Path</th><th>Status</th><th>Detail</th></tr></thead>"
+        f'<tbody>{"".join(rows_html)}</tbody></table></div>',
+        unsafe_allow_html=True,
+    )

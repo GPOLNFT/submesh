@@ -17,7 +17,8 @@ from pipeline.schemas import CampaignRequest, SearchSignal
 from pipeline.scoring import score_arena_strategy
 from pipeline.workflow import run_submesh_pipeline
 from subnets.corcel_media import generate_campaign_visual
-from subnets.desearch_sn22 import fetch_live_intelligence, normalize_desearch_payload
+from subnets.desearch_sn22 import _clean_url, fetch_live_intelligence, normalize_desearch_payload
+from subnets.health import check_subnet_health
 from subnets.openai_subnet import OpenAICallResult, SubnetCallError, call_openai_compatible_subnet
 from subnets.router import MultiSubnetRouter, RouterExecutionError
 
@@ -279,3 +280,84 @@ def test_arena_scoring_and_pdf_html_markdown_exports() -> None:
     assert "SubMesh Şölen <Test>" in md_doc
     assert "SubMesh Şölen &lt;Test&gt;" in html_doc
     assert pdf_bytes.startswith(b"%PDF-")
+
+
+def test_url_parser_and_arena_anti_spoof_url_matching() -> None:
+    assert _clean_url("https://desearch.ai/docs") == "https://desearch.ai/docs"
+    assert _clean_url("http://nohost") == ""
+    assert _clean_url("https://bad host.com/path") == ""
+    assert _clean_url("ftp://example.com") == ""
+
+    req = CampaignRequest(
+        business_name="SubMesh",
+        prompt="Test per-URL attribution without false http substring matching.",
+        target_audience="founders",
+    )
+    sigs = [
+        SearchSignal(source="web", title="Source 1", url="https://alpha.example.com/report", snippet="alpha insights"),
+        SearchSignal(source="x", title="Source 2", url="https://beta.example.org/thread", snippet="beta insights"),
+    ]
+    unrelated_http = score_arena_strategy("Check https://unrelated.net for info.", req, sigs)
+    both_cited = score_arena_strategy(
+        "Use https://alpha.example.com/report and https://beta.example.org/thread.",
+        req,
+        sigs,
+    )
+    assert "0/2 cited URLs" in unrelated_http.rationale
+    assert "2/2 cited URLs" in both_cited.rationale
+    assert both_cited.evidence_support > unrelated_http.evidence_support
+
+
+def test_health_check_verifies_real_http_responses() -> None:
+    assert check_subnet_health("chutes", runtime_keys={}).status == "no_key"
+
+    ok = check_subnet_health(
+        "chutes",
+        runtime_keys={"CHUTES_API_KEY": "cpk_1"},
+        transport=httpx.MockTransport(lambda req: httpx.Response(200, json={"data": []})),
+    )
+    assert ok.status == "verified_live"
+    assert ok.http_status == 200
+
+    auth_err = check_subnet_health(
+        "nineteen",
+        runtime_keys={"NINETEEN_API_KEY": "bad"},
+        transport=httpx.MockTransport(lambda req: httpx.Response(401, text="Unauthorized")),
+    )
+    assert auth_err.status == "auth_error"
+
+
+def test_arena_excludes_errored_subnet_from_scoring() -> None:
+    def one_sided_caller(
+        spec: SubnetSpec,
+        api_key: str,
+        system_prompt: str,
+        user_prompt: str,
+        timeout_seconds: float,
+    ) -> OpenAICallResult:
+        if spec.netuid == 19:
+            raise SubnetCallError("SN19 offline")
+        if "ONLY valid JSON" in system_prompt:
+            return OpenAICallResult(_valid_brief_json("SN64"), 80.0, spec.default_model)
+        return OpenAICallResult(
+            "Positioning for founders: solve competitor gap and launch 1) test 2) publish.",
+            75.0,
+            spec.default_model,
+        )
+
+    router = MultiSubnetRouter(
+        runtime_keys={"CHUTES_API_KEY": "k1", "NINETEEN_API_KEY": "k2"},
+        caller=one_sided_caller,
+    )
+    req = CampaignRequest(
+        business_name="SubMesh",
+        prompt="Verify Arena excludes errored subnet output.",
+        execution_mode="live",
+        enable_arena=True,
+        enable_visuals=False,
+    )
+    result = run_submesh_pipeline(req, runtime_keys={"CHUTES_API_KEY": "k1", "NINETEEN_API_KEY": "k2"}, router=router)
+    assert result.arena is not None
+    assert result.arena.primary_score is not None
+    assert result.arena.secondary_score is None
+    assert "Only SN64" in result.arena.recommended_winner

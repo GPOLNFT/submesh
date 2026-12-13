@@ -3,9 +3,17 @@
 from __future__ import annotations
 
 import html
+from pathlib import Path
 from fpdf import FPDF
 
 from pipeline.schemas import SubMeshRunResult
+
+_UNICODE_FONT_CANDIDATES: list[tuple[str, str | None]] = [
+    (r"C:\Windows\Fonts\segoeui.ttf", r"C:\Windows\Fonts\segoeuib.ttf"),
+    (r"C:\Windows\Fonts\arial.ttf", r"C:\Windows\Fonts\arialbd.ttf"),
+    ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+    ("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"),
+]
 
 _TR_MAP = str.maketrans(
     {
@@ -34,8 +42,17 @@ _TR_MAP = str.maketrans(
 )
 
 
-def _pdf_safe(text: str) -> str:
-    """Transliterate Unicode punctuation/Turkish letters for core PDF Helvetica fonts."""
+def _find_unicode_ttf() -> tuple[str, str | None] | None:
+    for regular, bold in _UNICODE_FONT_CANDIDATES:
+        if Path(regular).exists():
+            return regular, bold if (bold and Path(bold).exists()) else None
+    return None
+
+
+def _pdf_safe(text: str, *, unicode_font_active: bool) -> str:
+    """Keep full Unicode when a TTF font is loaded; transliterate only for core Helvetica."""
+    if unicode_font_active:
+        return text
     translated = text.translate(_TR_MAP)
     return translated.encode("latin-1", "replace").decode("latin-1")
 
@@ -233,28 +250,38 @@ def render_html_report(result: SubMeshRunResult) -> str:
 
 
 def render_pdf_report(result: SubMeshRunResult) -> bytes:
-    """Render a clean, portable PDF brief using fpdf2."""
+    """Render a clean, Unicode-capable PDF brief using fpdf2."""
     pdf = FPDF()
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.add_page()
 
+    ttf_pair = _find_unicode_ttf()
+    unicode_active = False
+    font_family = "Helvetica"
+    if ttf_pair:
+        reg_path, bold_path = ttf_pair
+        pdf.add_font("SubMeshSans", "", reg_path)
+        pdf.add_font("SubMeshSans", "B", bold_path or reg_path)
+        font_family = "SubMeshSans"
+        unicode_active = True
+
     def _heading(title: str) -> None:
         pdf.set_x(pdf.l_margin)
-        pdf.set_font("Helvetica", "B", 13)
+        pdf.set_font(font_family, "B", 13)
         pdf.set_text_color(16, 21, 31)
         pdf.ln(3)
-        pdf.multi_cell(pdf.epw, 7, _pdf_safe(title))
-        pdf.set_font("Helvetica", "", 10)
+        pdf.multi_cell(pdf.epw, 7, _pdf_safe(title, unicode_font_active=unicode_active))
+        pdf.set_font(font_family, "", 10)
         pdf.set_text_color(30, 41, 59)
 
     def _body(text: str) -> None:
         pdf.set_x(pdf.l_margin)
-        pdf.set_font("Helvetica", "", 10)
-        pdf.multi_cell(pdf.epw, 5.5, _pdf_safe(text), wrapmode="CHAR")
+        pdf.set_font(font_family, "", 10)
+        pdf.multi_cell(pdf.epw, 5.5, _pdf_safe(text, unicode_font_active=unicode_active), wrapmode="CHAR")
 
     req = result.request
-    pdf.set_font("Helvetica", "B", 16)
-    pdf.multi_cell(pdf.epw, 9, _pdf_safe(f"SubMesh Brief - {req.business_name}"))
+    pdf.set_font(font_family, "B", 16)
+    pdf.multi_cell(pdf.epw, 9, _pdf_safe(f"SubMesh Brief — {req.business_name}", unicode_font_active=unicode_active))
 
     live_str = ", ".join(f"SN{n}" for n in result.distinct_live_netuids) or "None"
     _body(

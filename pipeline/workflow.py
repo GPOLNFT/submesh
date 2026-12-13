@@ -232,12 +232,22 @@ def run_submesh_pipeline(
 
         p_total = arena_result.primary_score.total_score if arena_result.primary_score else -1.0
         s_total = arena_result.secondary_score.total_score if arena_result.secondary_score else -1.0
-        if p_total >= 0 or s_total >= 0:
+        if p_total >= 0 and s_total >= 0:
             arena_result.recommended_winner = (
                 f"SN{arena_result.primary_netuid} ({arena_result.primary_subnet})"
                 if p_total >= s_total
                 else f"SN{arena_result.secondary_netuid} ({arena_result.secondary_subnet})"
             )
+        elif p_total >= 0:
+            arena_result.recommended_winner = (
+                f"Only SN{arena_result.primary_netuid} ({arena_result.primary_subnet}) succeeded"
+            )
+        elif s_total >= 0:
+            arena_result.recommended_winner = (
+                f"Only SN{arena_result.secondary_netuid} ({arena_result.secondary_subnet}) succeeded"
+            )
+        else:
+            arena_result.recommended_winner = ""
 
     # Stage 3: Generative Visual Asset (Corcel / SN18)
     visual_asset = None
