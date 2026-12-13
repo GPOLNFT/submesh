@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import math
 import streamlit as st
 
 from config import SUBNET_REGISTRY, get_api_key
@@ -120,7 +121,11 @@ def render_top_header(page_title: str, subtitle: str, result: SubMeshRunResult |
                 ", ".join(f"SN{n}" for n in result.distinct_live_netuids) or "0 live subnets",
             ),
             ("Total Runtime", f"{result.total_latency_ms:.0f} ms", f"{failovers} failover(s) triggered"),
-            ("Cost Accounting", result.cost_summary.display_label(), f"{result.cost_summary.actual_calls} actual / {result.cost_summary.unknown_calls} unknown"),
+            (
+                "Cost Accounting",
+                result.cost_summary.display_label(),
+                f"{result.cost_summary.actual_calls} actual · {result.cost_summary.estimated_calls} est · {result.cost_summary.unknown_calls} unknown",
+            ),
         ]
 
     cols = st.columns(4)
@@ -247,8 +252,63 @@ def render_evidence_cards(signals: list[SearchSignal]) -> None:
     st.markdown(f'<div class="sm-grid-2">{"".join(cards_html)}</div>', unsafe_allow_html=True)
 
 
+def _radar_polygon_points(ratios: list[float], cx: float, cy: float, radius: float) -> str:
+    """Compute SVG polygon vertex points for 5-axis radar chart."""
+    pts: list[str] = []
+    n = len(ratios)
+    for i, r in enumerate(ratios):
+        angle = -math.pi / 2 + (2 * math.pi * i / n)
+        rr = max(0.05, min(1.0, r)) * radius
+        pts.append(f"{cx + rr * math.cos(angle):.1f},{cy + rr * math.sin(angle):.1f}")
+    return " ".join(pts)
+
+
+def _render_arena_radar_svg(arena: ArenaComparison) -> str:
+    """Build a crisp 5-axis SVG Radar Chart comparing SN64 vs SN19 (NeoSignal style)."""
+    p = arena.primary_score
+    s = arena.secondary_score
+    if not (p and s):
+        return ""
+
+    cx, cy, radius = 150.0, 145.0, 92.0
+    axes = [
+        ("Evidence", p.evidence_support / 30.0, s.evidence_support / 30.0),
+        ("Problem", p.problem_solving / 25.0, s.problem_solving / 25.0),
+        ("Action", p.actionability / 20.0, s.actionability / 20.0),
+        ("Audience", p.audience_fit / 15.0, s.audience_fit / 15.0),
+        ("Originality", p.originality / 10.0, s.originality / 10.0),
+    ]
+    rings = [
+        f'<polygon points="{_radar_polygon_points([k] * 5, cx, cy, radius)}" fill="none" stroke="rgba(148,163,184,0.18)" stroke-width="1"/>'
+        for k in (0.25, 0.5, 0.75, 1.0)
+    ]
+    spokes: list[str] = []
+    labels: list[str] = []
+    for i, (lbl, _, _) in enumerate(axes):
+        angle = -math.pi / 2 + (2 * math.pi * i / 5)
+        x2 = cx + radius * math.cos(angle)
+        y2 = cy + radius * math.sin(angle)
+        lx = cx + (radius + 22) * math.cos(angle)
+        ly = cy + (radius + 18) * math.sin(angle) + 4
+        spokes.append(f'<line x1="{cx}" y1="{cy}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="rgba(148,163,184,0.22)" stroke-width="1"/>')
+        labels.append(f'<text x="{lx:.1f}" y="{ly:.1f}" fill="#CBD5E1" font-size="11" text-anchor="middle">{html.escape(lbl)}</text>')
+
+    pts_a = _radar_polygon_points([a[1] for a in axes], cx, cy, radius)
+    pts_b = _radar_polygon_points([a[2] for a in axes], cx, cy, radius)
+
+    return (
+        '<svg viewBox="0 0 300 290" width="100%" height="260" xmlns="http://www.w3.org/2000/svg">'
+        + "".join(rings)
+        + "".join(spokes)
+        + f'<polygon points="{pts_a}" fill="rgba(37,217,206,0.22)" stroke="#25D9CE" stroke-width="2.2"/>'
+        + f'<polygon points="{pts_b}" fill="rgba(152,117,245,0.22)" stroke="#9875F5" stroke-width="2.2"/>'
+        + "".join(labels)
+        + "</svg>"
+    )
+
+
 def render_arena_visual_comparison(arena: ArenaComparison) -> None:
-    """Render visual heuristic score bars + side-by-side strategy panels."""
+    """Render visual heuristic radar chart, score bars, and side-by-side strategy panels."""
     if arena.recommended_winner:
         st.success(f"Recommended Strategy (Rule-Based Heuristic): **{arena.recommended_winner}**")
 
@@ -276,15 +336,25 @@ def render_arena_visual_comparison(arena: ArenaComparison) -> None:
                 f'<div class="bar-track"><div class="bar-fill-b" style="width:{pb:.1f}%;"></div></div>'
                 f'</div>'
             )
-        st.markdown(
-            f'<div class="sm-panel">'
-            f'<div style="font-weight:600;margin-bottom:10px;color:#F8FAFC;">'
-            f'Visual Criteria Breakdown — '
-            f'<span style="color:#25D9CE;">■ SN{arena.primary_netuid} ({p.total_score}/100)</span> &nbsp;'
-            f'<span style="color:#9875F5;">■ SN{arena.secondary_netuid} ({s.total_score}/100)</span>'
-            f'</div>{"".join(bars_html)}</div>',
-            unsafe_allow_html=True,
-        )
+        r_col, b_col = st.columns([1, 1.5])
+        with r_col:
+            st.markdown(
+                f'<div class="sm-panel"><div style="font-weight:600;margin-bottom:6px;color:#F8FAFC;">'
+                f'Arena Radar — <span style="color:#25D9CE;">SN{arena.primary_netuid}</span> vs '
+                f'<span style="color:#9875F5;">SN{arena.secondary_netuid}</span></div>'
+                f'{_render_arena_radar_svg(arena)}</div>',
+                unsafe_allow_html=True,
+            )
+        with b_col:
+            st.markdown(
+                f'<div class="sm-panel">'
+                f'<div style="font-weight:600;margin-bottom:10px;color:#F8FAFC;">'
+                f'Visual Criteria Breakdown — '
+                f'<span style="color:#25D9CE;">■ SN{arena.primary_netuid} ({p.total_score}/100)</span> &nbsp;'
+                f'<span style="color:#9875F5;">■ SN{arena.secondary_netuid} ({s.total_score}/100)</span>'
+                f'</div>{"".join(bars_html)}</div>',
+                unsafe_allow_html=True,
+            )
 
     c1, c2 = st.columns(2)
     for col, title, status, model, lat, output, score in [

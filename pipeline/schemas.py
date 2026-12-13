@@ -58,18 +58,23 @@ class SubnetTelemetry(BaseModel):
 
 
 class CostSummary(BaseModel):
-    """Honest accounting separating actual reported costs from unknown-cost calls."""
+    """Honest 3-way accounting separating Actual, Estimated, and Unknown-cost calls."""
 
     actual_usd: float = 0.0
     actual_calls: int = 0
+    estimated_usd: float = 0.0
+    estimated_calls: int = 0
     unknown_calls: int = 0
 
     def display_label(self) -> str:
-        if self.actual_calls == 0 and self.unknown_calls > 0:
-            return f"Unknown ({self.unknown_calls} calls)"
+        parts: list[str] = []
+        if self.actual_calls > 0:
+            parts.append(f"${self.actual_usd:.4f} actual")
+        if self.estimated_calls > 0:
+            parts.append(f"~${self.estimated_usd:.4f} est.")
         if self.unknown_calls > 0:
-            return f"${self.actual_usd:.4f} (+{self.unknown_calls} unknown)"
-        return f"${self.actual_usd:.4f}"
+            parts.append(f"{self.unknown_calls} unknown")
+        return " | ".join(parts) if parts else "$0.0000"
 
 
 class CampaignBrief(BaseModel):

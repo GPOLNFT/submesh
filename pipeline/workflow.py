@@ -105,9 +105,11 @@ def _parse_brief_strict(raw_text: str) -> CampaignBrief:
 
 
 def _build_cost_summary(telemetry: list[SubnetTelemetry]) -> CostSummary:
-    """Aggregate actual reported USD costs separately from unknown-cost subnet calls."""
+    """Aggregate Actual, Estimated, and Unknown-cost subnet calls separately."""
     actual_usd = 0.0
     actual_calls = 0
+    estimated_usd = 0.0
+    estimated_calls = 0
     unknown_calls = 0
     for t in telemetry:
         if t.status in {"error", "skipped"}:
@@ -115,11 +117,16 @@ def _build_cost_summary(telemetry: list[SubnetTelemetry]) -> CostSummary:
         if t.cost_status == "actual" and t.cost_usd is not None:
             actual_usd += t.cost_usd
             actual_calls += 1
+        elif t.cost_status == "estimated" and t.cost_usd is not None:
+            estimated_usd += t.cost_usd
+            estimated_calls += 1
         else:
             unknown_calls += 1
     return CostSummary(
         actual_usd=round(actual_usd, 6),
         actual_calls=actual_calls,
+        estimated_usd=round(estimated_usd, 6),
+        estimated_calls=estimated_calls,
         unknown_calls=unknown_calls,
     )
 

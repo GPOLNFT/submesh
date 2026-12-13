@@ -76,6 +76,15 @@ def render_markdown_report(result: SubMeshRunResult) -> str:
         "",
     ]
 
+    if result.evidence_status == "unavailable" and b is not None:
+        lines.extend(
+            [
+                "> **WARNING — UNGROUNDED BRIEF:** Live SN22 evidence was unavailable for this run. "
+                "Claims below were generated without verified market sources.",
+                "",
+            ]
+        )
+
     if result.errors:
         lines.extend(["## Execution Errors", *[f"- {err}" for err in result.errors], ""])
 
@@ -207,6 +216,14 @@ def render_html_report(result: SubMeshRunResult) -> str:
     errors_html = (
         f"<h2>Execution Errors</h2><ul>{_li(result.errors)}</ul>" if result.errors else ""
     )
+    ungrounded_html = (
+        '<div style="background:#fffbeb;border:1px solid #f59e0b;border-left:4px solid #d97706;'
+        'padding:12px 16px;border-radius:6px;margin-bottom:18px;color:#92400e;">'
+        '<strong>WARNING — UNGROUNDED BRIEF:</strong> Live SN22 evidence was unavailable. '
+        'Claims below are not backed by verified live sources.</div>'
+        if (result.evidence_status == "unavailable" and b is not None)
+        else ""
+    )
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -236,6 +253,7 @@ def render_html_report(result: SubMeshRunResult) -> str:
     <strong>Stage / Budget:</strong> {esc(req.budget_note)}<br />
     <strong>Live Distinct Subnets:</strong> {esc(live_badges)}
   </div>
+  {ungrounded_html}
   {errors_html}
   {brief_html}
   <h2>Live Market Evidence (SN22 — DeSearch)</h2>
@@ -291,6 +309,10 @@ def render_pdf_report(result: SubMeshRunResult) -> bytes:
         f"Runtime: {result.total_latency_ms:.0f} ms | Cost: {result.cost_summary.display_label()} | Live Subnets: {live_str}\n"
         f"Audience: {req.target_audience}\nStage: {req.budget_note}"
     )
+
+    if result.evidence_status == "unavailable" and result.brief:
+        _heading("WARNING: UNGROUNDED BRIEF")
+        _body("Live SN22 evidence was unavailable for this run. Claims below are not backed by verified market sources.")
 
     if result.errors:
         _heading("Execution Errors")

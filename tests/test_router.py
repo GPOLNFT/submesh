@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import json
 import sys
 from pathlib import Path
@@ -13,10 +14,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from config import SUBNET_REGISTRY, SubnetSpec
 from pipeline.report import render_html_report, render_markdown_report, render_pdf_report
-from pipeline.schemas import CampaignRequest, SearchSignal
+from pipeline.schemas import CampaignRequest, SearchSignal, SubnetTelemetry
 from pipeline.scoring import score_arena_strategy
-from pipeline.workflow import run_submesh_pipeline
-from subnets.corcel_media import generate_campaign_visual
+from pipeline.workflow import _build_cost_summary, run_submesh_pipeline
+from subnets.corcel_media import _demo_svg_preview, generate_campaign_visual
 from subnets.desearch_sn22 import _clean_url, fetch_live_intelligence, normalize_desearch_payload
 from subnets.gamma_discovery import fetch_chutes_live_models, fetch_finney_chain_status
 from subnets.health import check_subnet_health
@@ -301,12 +302,12 @@ def test_url_parser_and_arena_anti_spoof_url_matching() -> None:
     ]
     unrelated_http = score_arena_strategy("Check https://unrelated.net for info.", req, sigs)
     both_cited = score_arena_strategy(
-        "Use https://alpha.example.com/report and https://beta.example.org/thread.",
+        "Use alpha insights at https://alpha.example.com/report and beta insights at https://beta.example.org/thread.",
         req,
         sigs,
     )
-    assert "0/2 cited URLs" in unrelated_http.rationale
-    assert "2/2 cited URLs" in both_cited.rationale
+    assert "0/2 claim-aligned URLs" in unrelated_http.rationale
+    assert "2/2 claim-aligned URLs" in both_cited.rationale
     assert both_cited.evidence_support > unrelated_http.evidence_support
 
 
@@ -405,7 +406,97 @@ def test_cost_summary_separates_actual_and_unknown_costs() -> None:
     )
     result = run_submesh_pipeline(req, runtime_keys={"CHUTES_API_KEY": "k1"}, router=router)
     assert result.cost_summary.unknown_calls == 1
-    assert "Unknown" in result.cost_summary.display_label()
+    assert "unknown" in result.cost_summary.display_label()
+
+
+def test_real_date_freshness_claim_alignment_3way_cost_svg_xss_and_ungrounded_exports() -> None:
+    ref_now = datetime(2026, 12, 14, tzinfo=timezone.utc)
+    req = CampaignRequest(
+        business_name="SubMesh",
+        prompt="Verify real date age scoring and claim alignment.",
+        target_audience="founders",
+        execution_mode="live",
+        allow_evidence_free=True,
+        enable_arena=False,
+        enable_visuals=False,
+    )
+    recent_sig = SearchSignal(
+        source="web",
+        title="Fresh Report",
+        url="https://fresh.example.com/2026",
+        published_at="2026-12-01",
+        snippet="Founders need reliable telemetry.",
+    )
+    future_sig = SearchSignal(
+        source="web",
+        title="Future Bogus",
+        url="https://future.example.com/2099",
+        published_at="2099-01-01",
+        snippet="Future placeholder.",
+    )
+    stale_sig = SearchSignal(
+        source="web",
+        title="Old Report",
+        url="https://old.example.com/2021",
+        published_at="2021-01-01",
+        snippet="Founders need reliable telemetry.",
+    )
+
+    aligned_fresh = score_arena_strategy(
+        "Founders need reliable telemetry per https://fresh.example.com/2026.",
+        req,
+        [recent_sig],
+        now_utc=ref_now,
+    )
+    unaligned_url = score_arena_strategy(
+        "Totally unrelated pizza recipe at https://fresh.example.com/2026.",
+        req,
+        [recent_sig],
+        now_utc=ref_now,
+    )
+    future_only = score_arena_strategy(
+        "Future placeholder at https://future.example.com/2099.",
+        req,
+        [future_sig],
+        now_utc=ref_now,
+    )
+    stale_only = score_arena_strategy(
+        "Founders need reliable telemetry per https://old.example.com/2021.",
+        req,
+        [stale_sig],
+        now_utc=ref_now,
+    )
+    assert aligned_fresh.evidence_support > unaligned_url.evidence_support
+    assert aligned_fresh.evidence_support > stale_only.evidence_support
+    assert "future-dated ignored" in future_only.freshness_note
+
+    # 3-way cost accounting
+    summary = _build_cost_summary(
+        [
+            SubnetTelemetry(step_name="s1", subnet_name="A", netuid=22, model_or_endpoint="m", latency_ms=10.0, status="live", routing_path="primary", cost_usd=0.0042, cost_status="actual"),
+            SubnetTelemetry(step_name="s2", subnet_name="B", netuid=64, model_or_endpoint="m", latency_ms=10.0, status="live", routing_path="primary", cost_usd=0.0015, cost_status="estimated"),
+            SubnetTelemetry(step_name="s3", subnet_name="C", netuid=19, model_or_endpoint="m", latency_ms=10.0, status="live", routing_path="primary", cost_usd=None, cost_status="unknown"),
+        ]
+    )
+    assert summary.actual_calls == 1 and summary.estimated_calls == 1 and summary.unknown_calls == 1
+    label = summary.display_label()
+    assert "actual" in label and "est." in label and "1 unknown" in label
+
+    # SVG XSS escaping
+    svg = _demo_svg_preview('<script>alert("xss")</script>')
+    assert "<script>" not in svg
+    assert "&lt;script&gt;" in svg
+
+    # UNGROUNDED warning in Markdown, HTML, and PDF exports
+    def ok_caller(spec: SubnetSpec, api_key: str, system_prompt: str, user_prompt: str, timeout_seconds: float) -> OpenAICallResult:
+        return OpenAICallResult(_valid_brief_json("SN64"), 55.0, spec.default_model)
+
+    router = MultiSubnetRouter(runtime_keys={"CHUTES_API_KEY": "k1"}, caller=ok_caller)
+    ungrounded_res = run_submesh_pipeline(req, runtime_keys={"CHUTES_API_KEY": "k1"}, router=router)
+    assert ungrounded_res.evidence_status == "unavailable"
+    assert "UNGROUNDED" in render_markdown_report(ungrounded_res)
+    assert "UNGROUNDED" in render_html_report(ungrounded_res)
+    assert render_pdf_report(ungrounded_res).startswith(b"%PDF-")
 
 
 def test_keyless_finney_rpc_and_chutes_catalog() -> None:
