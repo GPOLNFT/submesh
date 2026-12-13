@@ -72,6 +72,7 @@ class MultiSubnetRouter:
                     status="simulated",
                     routing_path="primary",
                     cost_usd=0.0,
+                    cost_status="actual",
                     detail="Demo Simulation Mode selected explicitly by user.",
                 )
             ]

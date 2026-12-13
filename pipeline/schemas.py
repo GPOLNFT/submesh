@@ -18,6 +18,10 @@ class CampaignRequest(BaseModel):
         default="live",
         description="Explicitly choose Live Bittensor mode or offline Demo Simulation mode",
     )
+    allow_evidence_free: bool = Field(
+        default=False,
+        description="In Live mode, allow synthesis even if SN22 evidence fails (explicitly marked ungrounded)",
+    )
     primary_llm_subnet: Literal["chutes", "nineteen"] = Field(default="chutes")
     enable_arena: bool = Field(default=True, description="Run SN64 vs SN19 side-by-side comparison")
     enable_visuals: bool = Field(default=True, description="Generate hero visual via Corcel SN18")
@@ -42,14 +46,30 @@ class SubnetTelemetry(BaseModel):
     netuid: int
     model_or_endpoint: str
     latency_ms: float
-    status: Literal["live", "fallback_live", "simulated", "error"]
+    status: Literal["live", "fallback_live", "simulated", "error", "skipped"]
     routing_path: Literal["primary", "fallback", "arena", "discovery"]
     cost_usd: float | None = None
+    cost_status: Literal["actual", "estimated", "unknown"] = "unknown"
     tokens_used: int | None = None
     detail: str = ""
     timestamp: str = Field(
         default_factory=lambda: datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     )
+
+
+class CostSummary(BaseModel):
+    """Honest accounting separating actual reported costs from unknown-cost calls."""
+
+    actual_usd: float = 0.0
+    actual_calls: int = 0
+    unknown_calls: int = 0
+
+    def display_label(self) -> str:
+        if self.actual_calls == 0 and self.unknown_calls > 0:
+            return f"Unknown ({self.unknown_calls} calls)"
+        if self.unknown_calls > 0:
+            return f"${self.actual_usd:.4f} (+{self.unknown_calls} unknown)"
+        return f"${self.actual_usd:.4f}"
 
 
 class CampaignBrief(BaseModel):
@@ -76,6 +96,7 @@ class ArenaStrategyScore(BaseModel):
     audience_fit: float = Field(..., ge=0.0, le=15.0)
     originality: float = Field(..., ge=0.0, le=10.0)
     total_score: float = Field(..., ge=0.0, le=100.0)
+    freshness_note: str = ""
     rationale: str = ""
 
 
@@ -106,6 +127,7 @@ class VisualAsset(BaseModel):
     prompt: str
     image_url: str = ""
     image_b64: str = ""
+    svg_preview: str = ""
     status: Literal["live", "simulated", "skipped", "error"]
     note: str = ""
 
@@ -114,6 +136,7 @@ class SubMeshRunResult(BaseModel):
     """Complete output of a single SubMesh multi-subnet workflow run."""
 
     request: CampaignRequest
+    evidence_status: Literal["verified_live", "simulated", "unavailable"] = "unavailable"
     signals: list[SearchSignal] = Field(default_factory=list)
     brief: CampaignBrief | None = None
     arena: ArenaComparison | None = None
@@ -121,5 +144,5 @@ class SubMeshRunResult(BaseModel):
     telemetry: list[SubnetTelemetry] = Field(default_factory=list)
     errors: list[str] = Field(default_factory=list)
     total_latency_ms: float = 0.0
-    total_cost_usd: float = 0.0
+    cost_summary: CostSummary = Field(default_factory=CostSummary)
     distinct_live_netuids: list[int] = Field(default_factory=list)

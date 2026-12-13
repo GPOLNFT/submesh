@@ -216,6 +216,7 @@ def test_json_repair_retry_recovers_once_in_live_mode() -> None:
         business_name="SubMesh",
         prompt="Test automatic JSON repair retry in live mode.",
         execution_mode="live",
+        allow_evidence_free=True,
         enable_arena=False,
         enable_visuals=False,
     )
@@ -354,6 +355,7 @@ def test_arena_excludes_errored_subnet_from_scoring() -> None:
         business_name="SubMesh",
         prompt="Verify Arena excludes errored subnet output.",
         execution_mode="live",
+        allow_evidence_free=True,
         enable_arena=True,
         enable_visuals=False,
     )
@@ -362,6 +364,48 @@ def test_arena_excludes_errored_subnet_from_scoring() -> None:
     assert result.arena.primary_score is not None
     assert result.arena.secondary_score is None
     assert "Only SN64" in result.arena.recommended_winner
+    assert any("Arena SN19" in err for err in result.errors)
+
+
+def test_p0_evidence_guard_blocks_ungrounded_live_synthesis_and_tracks_unknown_cost() -> None:
+    req = CampaignRequest(
+        business_name="SubMesh",
+        prompt="Ensure live mode blocks synthesis when SN22 fails without override.",
+        execution_mode="live",
+        allow_evidence_free=False,
+        enable_arena=True,
+        enable_visuals=False,
+    )
+    result = run_submesh_pipeline(req, runtime_keys={"CHUTES_API_KEY": "k1"})
+    assert result.evidence_status == "unavailable"
+    assert result.brief is None
+    assert result.arena is None
+    assert any("Synthesis halted" in err for err in result.errors)
+    assert result.cost_summary.actual_calls == 0
+
+
+def test_cost_summary_separates_actual_and_unknown_costs() -> None:
+    def ok_caller(
+        spec: SubnetSpec,
+        api_key: str,
+        system_prompt: str,
+        user_prompt: str,
+        timeout_seconds: float,
+    ) -> OpenAICallResult:
+        return OpenAICallResult(_valid_brief_json("SN64"), 55.0, spec.default_model, tokens_used=200)
+
+    router = MultiSubnetRouter(runtime_keys={"CHUTES_API_KEY": "k1"}, caller=ok_caller)
+    req = CampaignRequest(
+        business_name="SubMesh",
+        prompt="Check unknown cost accounting label in live mode.",
+        execution_mode="live",
+        allow_evidence_free=True,
+        enable_arena=False,
+        enable_visuals=False,
+    )
+    result = run_submesh_pipeline(req, runtime_keys={"CHUTES_API_KEY": "k1"}, router=router)
+    assert result.cost_summary.unknown_calls == 1
+    assert "Unknown" in result.cost_summary.display_label()
 
 
 def test_keyless_finney_rpc_and_chutes_catalog() -> None:

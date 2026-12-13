@@ -1,16 +1,17 @@
-"""End-to-end Evidence-to-Action multi-subnet workflow with strict schema validation and retry."""
+"""End-to-end Evidence-to-Action multi-subnet workflow with P0 evidence guard and telemetry."""
 
 from __future__ import annotations
 
 import json
 import re
 import time
-from typing import Callable
+from typing import Callable, Literal
 
 from config import get_api_key
 from pipeline.schemas import (
     CampaignBrief,
     CampaignRequest,
+    CostSummary,
     SearchSignal,
     SubMeshRunResult,
     SubnetTelemetry,
@@ -103,6 +104,26 @@ def _parse_brief_strict(raw_text: str) -> CampaignBrief:
     return CampaignBrief.model_validate(data)
 
 
+def _build_cost_summary(telemetry: list[SubnetTelemetry]) -> CostSummary:
+    """Aggregate actual reported USD costs separately from unknown-cost subnet calls."""
+    actual_usd = 0.0
+    actual_calls = 0
+    unknown_calls = 0
+    for t in telemetry:
+        if t.status in {"error", "skipped"}:
+            continue
+        if t.cost_status == "actual" and t.cost_usd is not None:
+            actual_usd += t.cost_usd
+            actual_calls += 1
+        else:
+            unknown_calls += 1
+    return CostSummary(
+        actual_usd=round(actual_usd, 6),
+        actual_calls=actual_calls,
+        unknown_calls=unknown_calls,
+    )
+
+
 def run_submesh_pipeline(
     req: CampaignRequest,
     *,
@@ -110,7 +131,7 @@ def run_submesh_pipeline(
     router: MultiSubnetRouter | None = None,
     progress_cb: Callable[[str], None] | None = None,
 ) -> SubMeshRunResult:
-    """Execute the complete multi-subnet workflow with strict Live/Demo separation."""
+    """Execute the complete multi-subnet workflow with P0 evidence guard & cost accounting."""
     started = time.perf_counter()
     keys = runtime_keys or {}
     active_router = router or MultiSubnetRouter(runtime_keys=keys)
@@ -135,14 +156,42 @@ def run_submesh_pipeline(
     if sn22_tel.status == "error":
         errors.append(sn22_tel.detail)
 
+    evidence_status: Literal["verified_live", "simulated", "unavailable"]
+    if req.execution_mode == "demo":
+        evidence_status = "simulated"
+    elif sn22_tel.status == "live" and signals:
+        evidence_status = "verified_live"
+    else:
+        evidence_status = "unavailable"
+
+    # P0 Guard: in Live Mode, halt synthesis when live evidence is unavailable unless explicitly overridden
+    if req.execution_mode == "live" and evidence_status == "unavailable" and not req.allow_evidence_free:
+        errors.append(
+            "Synthesis halted: Live SN22 evidence is unavailable. Enable 'Allow Evidence-Free Analysis' to run without live signals."
+        )
+        total_ms = round((time.perf_counter() - started) * 1000.0, 1)
+        return SubMeshRunResult(
+            request=req,
+            evidence_status=evidence_status,
+            signals=[],
+            brief=None,
+            arena=None,
+            visual=None,
+            telemetry=telemetry,
+            errors=errors,
+            total_latency_ms=total_ms,
+            cost_summary=_build_cost_summary(telemetry),
+            distinct_live_netuids=[],
+        )
+
     # Stage 2A: Strategy Synthesis + 1-shot JSON Repair Retry
-    _notify(f"Stage 2/3 — Synthesizing Evidence-to-Action brief (Primary: {req.primary_llm_subnet})...")
+    _notify(f"Stage 2/3 — Synthesizing strategy brief (Primary: {req.primary_llm_subnet})...")
     signals_context = (
         "\n".join(
             f"- [{s.source.upper()}] {s.title} ({s.url or 'no-url'} | {s.published_at or 'n/a'}): {s.snippet}"
             for s in signals
         )
-        or "No live signals retrieved."
+        or "EVIDENCE UNAVAILABLE — state clearly that no live sources were available."
     )
     user_prompt = (
         f"Business/Product: {req.business_name}\n"
@@ -193,7 +242,7 @@ def run_submesh_pipeline(
     except RouterExecutionError as exc:
         errors.append(str(exc))
 
-    # Stage 2B: Parallel Subnet Arena + Transparent Quality Scoring
+    # Stage 2B: Parallel Subnet Arena + Transparent Quality Scoring + Error Propagation
     arena_result = None
     if req.enable_arena:
         _notify("Stage 2B — Running parallel Subnet Arena & scoring (SN64 vs SN19)...")
@@ -224,6 +273,10 @@ def run_submesh_pipeline(
             timeout_seconds=req.timeout_seconds,
         )
         telemetry.extend(arena_tel)
+
+        for t in arena_tel:
+            if t.status == "error":
+                errors.append(f"Arena SN{t.netuid} ({t.subnet_name}) failed: {t.detail}")
 
         if arena_result.primary_status in {"live", "simulated"}:
             arena_result.primary_score = score_arena_strategy(arena_result.primary_output, req, signals)
@@ -270,13 +323,13 @@ def run_submesh_pipeline(
             errors.append(visual_tel.detail)
 
     total_ms = round((time.perf_counter() - started) * 1000.0, 1)
-    total_cost = round(sum(t.cost_usd or 0.0 for t in telemetry), 6)
     distinct_live = sorted(
         {t.netuid for t in telemetry if t.status in {"live", "fallback_live"}}
     )
 
     return SubMeshRunResult(
         request=req,
+        evidence_status=evidence_status,
         signals=signals,
         brief=brief,
         arena=arena_result,
@@ -284,6 +337,6 @@ def run_submesh_pipeline(
         telemetry=telemetry,
         errors=errors,
         total_latency_ms=total_ms,
-        total_cost_usd=total_cost,
+        cost_summary=_build_cost_summary(telemetry),
         distinct_live_netuids=distinct_live,
     )

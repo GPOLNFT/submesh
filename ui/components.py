@@ -113,14 +113,14 @@ def render_top_header(page_title: str, subtitle: str, result: SubMeshRunResult |
     else:
         failovers = sum(1 for t in result.telemetry if t.routing_path == "fallback")
         cards = [
-            ("Execution Mode", result.request.execution_mode.upper(), f"{len(result.telemetry)} calls logged"),
+            ("Execution Mode", result.request.execution_mode.upper(), f"Evidence: {result.evidence_status}"),
             (
                 "Verified Live Subnets",
                 f"{len(result.distinct_live_netuids)} / 4",
                 ", ".join(f"SN{n}" for n in result.distinct_live_netuids) or "0 live subnets",
             ),
             ("Total Runtime", f"{result.total_latency_ms:.0f} ms", f"{failovers} failover(s) triggered"),
-            ("Tracked Cost", f"${result.total_cost_usd:.4f}", "Recorded API metadata"),
+            ("Cost Accounting", result.cost_summary.display_label(), f"{result.cost_summary.actual_calls} actual / {result.cost_summary.unknown_calls} unknown"),
         ]
 
     cols = st.columns(4)
@@ -134,20 +134,47 @@ def render_top_header(page_title: str, subtitle: str, result: SubMeshRunResult |
     st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
 
 
+def _node_style(status: str | None) -> tuple[str, str]:
+    """Map real telemetry status to (stroke_hex, label_text)."""
+    mapping = {
+        "live": ("#25D9CE", "LIVE"),
+        "fallback_live": ("#FBBF24", "FALLBACK"),
+        "simulated": ("#94A3B8", "DEMO"),
+        "error": ("#FB7185", "ERROR"),
+        "skipped": ("#475569", "SKIPPED"),
+    }
+    return mapping.get(status or "", ("#475569", "IDLE"))
+
+
 def render_animated_network_map(result: SubMeshRunResult) -> None:
-    """Render an animated SVG topology map reflecting real routing and status."""
-    used_fallback = any(t.routing_path == "fallback" for t in result.telemetry)
+    """Render an execution graph driven directly by real per-subnet telemetry."""
+    by_netuid = {t.netuid: t for t in result.telemetry}
+    sn22 = by_netuid.get(22)
     primary_netuid = 64 if result.request.primary_llm_subnet == "chutes" else 19
     fallback_netuid = 19 if primary_netuid == 64 else 64
+    sn_pri = by_netuid.get(primary_netuid)
+    sn_sec = by_netuid.get(fallback_netuid)
+    sn18 = by_netuid.get(18)
 
-    p_stroke = "#FB7185" if used_fallback else "#9875F5"
-    f_stroke = "#FBBF24" if used_fallback else "#334155"
-    p_cls = "" if used_fallback else "flow-anim"
-    f_cls = "flow-anim" if used_fallback else ""
+    c22, l22 = _node_style(sn22.status if sn22 else None)
+    cp, lp = _node_style(sn_pri.status if sn_pri else None)
+    cs, ls = _node_style(sn_sec.status if sn_sec else None)
+    c18, l18 = _node_style(sn18.status if sn18 else ("live" if result.brief else "error" if result.errors else None))
+
+    lat22 = f"{sn22.latency_ms:.0f} ms" if sn22 else "—"
+    latp = f"{sn_pri.latency_ms:.0f} ms" if sn_pri else "—"
+    lats = f"{sn_sec.latency_ms:.0f} ms" if sn_sec else "—"
+    lat18 = f"{sn18.latency_ms:.0f} ms" if sn18 else ("Export" if result.brief else "Halted")
+
+    used_fallback = any(t.routing_path == "fallback" for t in result.telemetry)
+    p_cls = "flow-anim" if sn_pri and sn_pri.status in {"live", "simulated"} else ""
+    s_cls = "flow-anim" if sn_sec and sn_sec.status in {"live", "fallback_live", "simulated"} else ""
+    e22_cls = "flow-anim" if sn22 and sn22.status in {"live", "simulated"} else ""
+
     caption = (
-        f"Live Topology — Automatic Failover Triggered (SN{primary_netuid} -> SN{fallback_netuid})"
+        f"Execution Graph — Failover Activated (SN{primary_netuid} -> SN{fallback_netuid})"
         if used_fallback
-        else f"Live Topology — Primary Path ({result.request.execution_mode.upper()} Mode)"
+        else f"Execution Graph — {result.request.execution_mode.upper()} Mode (Evidence: {result.evidence_status})"
     )
 
     st.markdown(
@@ -156,37 +183,38 @@ def render_animated_network_map(result: SubMeshRunResult) -> None:
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
             <span style="font-weight:600;color:#F8FAFC;">● {html.escape(caption)}</span>
             <span style="font-size:0.78rem;color:#94A3B8;">
-              <span style="color:#25D9CE;">● Evidence</span> &nbsp;
-              <span style="color:#9875F5;">● Primary</span> &nbsp;
-              <span style="color:#FBBF24;">● Fallback</span>
+              <span style="color:#25D9CE;">● Live</span> &nbsp;
+              <span style="color:#FBBF24;">● Fallback</span> &nbsp;
+              <span style="color:#FB7185;">● Error</span> &nbsp;
+              <span style="color:#94A3B8;">● Demo/Idle</span>
             </span>
           </div>
           <svg viewBox="0 0 920 175" width="100%" height="175" xmlns="http://www.w3.org/2000/svg">
-            <path class="flow-anim" d="M 145 88 C 190 88, 195 88, 240 88" stroke="#25D9CE" stroke-width="2.6" fill="none"/>
-            <path class="{p_cls}" d="M 395 88 C 445 88, 445 48, 495 48" stroke="{p_stroke}" stroke-width="3" fill="none"/>
-            <path class="{f_cls}" d="M 395 88 C 445 88, 445 130, 495 130" stroke="{f_stroke}" stroke-width="2.6" fill="none"/>
-            <path class="{p_cls}" d="M 660 48 C 705 48, 705 88, 750 88" stroke="{p_stroke}" stroke-width="2.6" fill="none"/>
-            <path class="{f_cls}" d="M 660 130 C 705 130, 705 88, 750 88" stroke="{f_stroke}" stroke-width="2.6" fill="none"/>
+            <path class="{e22_cls}" d="M 145 88 C 190 88, 195 88, 240 88" stroke="{c22}" stroke-width="2.6" fill="none"/>
+            <path class="{p_cls}" d="M 395 88 C 445 88, 445 48, 495 48" stroke="{cp}" stroke-width="2.8" fill="none"/>
+            <path class="{s_cls}" d="M 395 88 C 445 88, 445 130, 495 130" stroke="{cs}" stroke-width="2.4" fill="none"/>
+            <path class="{p_cls}" d="M 660 48 C 705 48, 705 88, 750 88" stroke="{cp}" stroke-width="2.4" fill="none"/>
+            <path class="{s_cls}" d="M 660 130 C 705 130, 705 88, 750 88" stroke="{cs}" stroke-width="2.4" fill="none"/>
 
             <rect x="15" y="56" width="130" height="64" rx="12" fill="#172434" stroke="#25D9CE" stroke-width="1.5"/>
             <text x="80" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">Decision Prompt</text>
             <text x="80" y="103" fill="#94A3B8" font-size="11" text-anchor="middle">{html.escape(result.request.business_name[:16])}</text>
 
-            <rect x="240" y="56" width="155" height="64" rx="12" fill="#172434" stroke="#25D9CE" stroke-width="1.5"/>
-            <text x="317" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN22 · DeSearch</text>
-            <text x="317" y="103" fill="#25D9CE" font-size="11" text-anchor="middle">Live Web / X / Reddit</text>
+            <rect x="240" y="56" width="155" height="64" rx="12" fill="#172434" stroke="{c22}" stroke-width="1.7"/>
+            <text x="317" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN22 · {html.escape(l22)}</text>
+            <text x="317" y="103" fill="{c22}" font-size="11" text-anchor="middle">DeSearch ({html.escape(lat22)})</text>
 
-            <rect x="495" y="16" width="165" height="62" rx="12" fill="#172434" stroke="{p_stroke}" stroke-width="1.7"/>
-            <text x="577" y="42" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN{primary_netuid} · Primary</text>
-            <text x="577" y="61" fill="#C4B5FD" font-size="11" text-anchor="middle">Strategy Synthesis</text>
+            <rect x="495" y="16" width="165" height="62" rx="12" fill="#172434" stroke="{cp}" stroke-width="1.7"/>
+            <text x="577" y="42" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN{primary_netuid} · {html.escape(lp)}</text>
+            <text x="577" y="61" fill="{cp}" font-size="11" text-anchor="middle">Primary ({html.escape(latp)})</text>
 
-            <rect x="495" y="99" width="165" height="62" rx="12" fill="#172434" stroke="{f_stroke}" stroke-width="1.5"/>
-            <text x="577" y="125" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN{fallback_netuid} · Standby</text>
-            <text x="577" y="144" fill="#FBBF24" font-size="11" text-anchor="middle">Failover / Arena</text>
+            <rect x="495" y="99" width="165" height="62" rx="12" fill="#172434" stroke="{cs}" stroke-width="1.5"/>
+            <text x="577" y="125" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN{fallback_netuid} · {html.escape(ls)}</text>
+            <text x="577" y="144" fill="{cs}" font-size="11" text-anchor="middle">Secondary ({html.escape(lats)})</text>
 
-            <rect x="750" y="56" width="155" height="64" rx="12" fill="#172434" stroke="#25D9CE" stroke-width="1.5"/>
-            <text x="827" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN18 &amp; Report ✓</text>
-            <text x="827" y="103" fill="#25D9CE" font-size="11" text-anchor="middle">Visual + PDF/HTML</text>
+            <rect x="750" y="56" width="155" height="64" rx="12" fill="#172434" stroke="{c18}" stroke-width="1.5"/>
+            <text x="827" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN18 · {html.escape(l18)}</text>
+            <text x="827" y="103" fill="{c18}" font-size="11" text-anchor="middle">Brief &amp; Visual ({html.escape(lat18)})</text>
           </svg>
         </div>
         """,
@@ -273,6 +301,7 @@ def render_arena_visual_comparison(arena: ArenaComparison) -> None:
                 f'<div style="font-size:0.78rem;color:#94A3B8;margin:6px 0 10px 0;" class="mono">'
                 f'{html.escape(model)} · {lat:.1f} ms · Score: {html.escape(score_line)}'
                 f'</div>'
+                f'{(f"<div style=color:#94A3B8;font-size:0.75rem;margin-bottom:8px;>{html.escape(score.rationale)}</div>" if score else "")}'
                 f'<div style="font-size:0.88rem;color:#E2E8F0;white-space:pre-wrap;">{html.escape(output)}</div>'
                 f'</div>',
                 unsafe_allow_html=True,
@@ -283,7 +312,12 @@ def render_telemetry_table(result: SubMeshRunResult) -> None:
     """Render styled HTML Execution Telemetry Ledger with status pills."""
     rows_html = []
     for t in result.telemetry:
-        cost_str = f"${t.cost_usd:.4f}" if t.cost_usd is not None else "—"
+        if t.cost_status == "actual" and t.cost_usd is not None:
+            cost_str = f"${t.cost_usd:.4f} (actual)"
+        elif t.cost_status == "estimated" and t.cost_usd is not None:
+            cost_str = f"~${t.cost_usd:.4f} (est.)"
+        else:
+            cost_str = "Unknown"
         tok_str = str(t.tokens_used) if t.tokens_used is not None else "—"
         rows_html.append(
             "<tr>"
@@ -292,7 +326,7 @@ def render_telemetry_table(result: SubMeshRunResult) -> None:
             f'<td class="mono">{html.escape(t.model_or_endpoint)}</td>'
             f'<td class="mono">{t.latency_ms:.1f} ms</td>'
             f'<td class="mono">{tok_str}</td>'
-            f'<td class="mono">{cost_str}</td>'
+            f'<td class="mono">{html.escape(cost_str)}</td>'
             f"<td>{html.escape(t.routing_path)}</td>"
             f"<td>{status_pill(t.status)}</td>"
             f'<td style="color:#94A3B8;">{html.escape(t.detail)}</td>'

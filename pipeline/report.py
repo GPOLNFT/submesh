@@ -67,10 +67,11 @@ def render_markdown_report(result: SubMeshRunResult) -> str:
         f"# SubMesh Evidence-to-Action Brief — {req.business_name}",
         "",
         f"- **Execution Mode:** {req.execution_mode.upper()}",
+        f"- **Evidence Status:** {result.evidence_status.upper()}",
         f"- **Target Audience:** {req.target_audience}",
         f"- **Stage / Budget:** {req.budget_note}",
         f"- **Total Runtime:** {result.total_latency_ms:.0f} ms",
-        f"- **Tracked Cost:** ${result.total_cost_usd:.4f}",
+        f"- **Cost Accounting:** {result.cost_summary.display_label()}",
         f"- **Live Distinct Subnets Used:** {live_str}",
         "",
     ]
@@ -228,8 +229,9 @@ def render_html_report(result: SubMeshRunResult) -> str:
   <h1>SubMesh Evidence-to-Action Brief: {esc(req.business_name)}</h1>
   <div class="meta">
     <strong>Mode:</strong> {esc(req.execution_mode.upper())} &nbsp;|&nbsp;
+    <strong>Evidence:</strong> {esc(result.evidence_status.upper())} &nbsp;|&nbsp;
     <strong>Total Runtime:</strong> {result.total_latency_ms:.0f} ms &nbsp;|&nbsp;
-    <strong>Tracked Cost:</strong> ${result.total_cost_usd:.4f}<br />
+    <strong>Cost:</strong> {esc(result.cost_summary.display_label())}<br />
     <strong>Target Audience:</strong> {esc(req.target_audience)}<br />
     <strong>Stage / Budget:</strong> {esc(req.budget_note)}<br />
     <strong>Live Distinct Subnets:</strong> {esc(live_badges)}
@@ -285,8 +287,8 @@ def render_pdf_report(result: SubMeshRunResult) -> bytes:
 
     live_str = ", ".join(f"SN{n}" for n in result.distinct_live_netuids) or "None"
     _body(
-        f"Mode: {req.execution_mode.upper()} | Runtime: {result.total_latency_ms:.0f} ms | "
-        f"Cost: ${result.total_cost_usd:.4f} | Live Subnets: {live_str}\n"
+        f"Mode: {req.execution_mode.upper()} | Evidence: {result.evidence_status.upper()} | "
+        f"Runtime: {result.total_latency_ms:.0f} ms | Cost: {result.cost_summary.display_label()} | Live Subnets: {live_str}\n"
         f"Audience: {req.target_audience}\nStage: {req.budget_note}"
     )
 

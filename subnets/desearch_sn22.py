@@ -172,6 +172,7 @@ def fetch_live_intelligence(
             status="simulated",
             routing_path="primary",
             cost_usd=0.0,
+            cost_status="actual",
             detail="Demo Simulation Mode selected explicitly by user.",
         )
 
@@ -184,6 +185,7 @@ def fetch_live_intelligence(
             latency_ms=0.0,
             status="error",
             routing_path="primary",
+            cost_status="unknown",
             detail="DESEARCH_API_KEY missing in Live Mode. Add key or switch to Demo Mode.",
         )
 
@@ -195,6 +197,7 @@ def fetch_live_intelligence(
         )
         elapsed_ms = round((time.perf_counter() - started) * 1000.0, 1)
         signals, cost_usd = normalize_desearch_payload(raw)
+        c_status = "actual" if cost_usd is not None else "unknown"
         if not signals:
             return [], SubnetTelemetry(
                 step_name="1. Live Market Intelligence",
@@ -205,6 +208,7 @@ def fetch_live_intelligence(
                 status="error",
                 routing_path="primary",
                 cost_usd=cost_usd,
+                cost_status=c_status,
                 detail="SN22 returned zero verifiable signals for this query.",
             )
 
@@ -217,6 +221,7 @@ def fetch_live_intelligence(
             status="live",
             routing_path="primary",
             cost_usd=cost_usd,
+            cost_status=c_status,
             detail=f"Retrieved {len(signals)} verified web/social signals.",
         )
     except Exception as exc:

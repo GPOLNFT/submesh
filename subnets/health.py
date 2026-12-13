@@ -12,12 +12,13 @@ from config import SUBNET_REGISTRY, TAOSTATS_BASE_URL, get_api_key
 
 
 class SubnetHealthStatus(BaseModel):
-    """Live connectivity verification result for a single subnet or service."""
+    """Lightweight reachability & auth ping result (separate from full task execution)."""
 
     key: str
     name: str
     netuid: int | None
     status: Literal["verified_live", "auth_error", "offline", "no_key"]
+    check_type: Literal["reachability_ping", "no_key"] = "reachability_ping"
     latency_ms: float = 0.0
     http_status: int | None = None
     detail: str = ""

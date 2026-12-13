@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import html
 import pandas as pd
 import streamlit as st
 
@@ -77,6 +78,10 @@ def _render_studio_view(runtime_keys: dict[str, str]) -> None:
             height=90,
         )
         timeout_seconds = st.slider("Per-Subnet Timeout (seconds)", min_value=10, max_value=90, value=35)
+        allow_evidence_free = st.checkbox(
+            "Allow Evidence-Free Analysis if SN22 fails (explicitly marked ungrounded)",
+            value=False,
+        )
         submitted = st.form_submit_button("Generate Intelligence Report ->", type="primary", use_container_width=True)
 
     if submitted:
@@ -90,6 +95,7 @@ def _render_studio_view(runtime_keys: dict[str, str]) -> None:
             target_audience=target_audience.strip() or "Early adopters",
             budget_note=budget_note.strip() or "Lean launch",
             execution_mode=exec_mode,  # type: ignore[arg-type]
+            allow_evidence_free=allow_evidence_free,
             primary_llm_subnet=primary_subnet,
             enable_arena=enable_arena,
             enable_visuals=enable_visuals,
@@ -139,14 +145,17 @@ def _render_studio_view(runtime_keys: dict[str, str]) -> None:
         use_container_width=True,
     )
 
+    if result.evidence_status == "unavailable" and result.brief:
+        st.warning("UNGROUNDED BRIEF: Live SN22 evidence failed; generated only because Evidence-Free Analysis was explicitly enabled.")
+
     if result.brief:
         b = result.brief
         st.markdown(
             f'<div class="sm-panel">'
             f'<div class="kpi-label">Executive Decision Brief</div>'
-            f'<p style="color:#F1F5F9;margin:8px 0 12px 0;line-height:1.6;">{b.executive_summary}</p>'
+            f'<p style="color:#F1F5F9;margin:8px 0 12px 0;line-height:1.6;">{html.escape(b.executive_summary)}</p>'
             f'<div style="border-left:3px solid #25D9CE;padding:8px 14px;background:rgba(37,217,206,0.06);border-radius:6px;">'
-            f'<strong>Positioning:</strong> {b.positioning_statement}</div></div>',
+            f'<strong>Positioning:</strong> {html.escape(b.positioning_statement)}</div></div>',
             unsafe_allow_html=True,
         )
 
@@ -176,6 +185,9 @@ def _render_studio_view(runtime_keys: dict[str, str]) -> None:
             st.image(result.visual.image_url, caption=result.visual.note, width=512)
         elif result.visual.image_b64:
             st.image(base64.b64decode(result.visual.image_b64), caption=result.visual.note, width=512)
+        elif result.visual.svg_preview:
+            st.markdown(result.visual.svg_preview, unsafe_allow_html=True)
+            st.caption(result.visual.note)
         else:
             st.caption(f"{result.visual.note} | Prompt: `{result.visual.prompt}`")
 
@@ -210,9 +222,9 @@ def _render_ledger_view(result: SubMeshRunResult | None) -> None:
 
 
 def _render_network_view(runtime_keys: dict[str, str], health_map: dict[str, SubnetHealthStatus]) -> None:
-    st.subheader("Live Subnet Health Verification")
-    st.caption("Performs real HTTP checks against each endpoint—configured keys alone never count as Online.")
-    if st.button("Run Live Health Checks Now", type="primary"):
+    st.subheader("Endpoint Reachability & Auth Ping")
+    st.caption("Performs lightweight HTTP auth/catalog pings (`GET /models` or `POST /search`). Note: HTTP 200 proves reachability, not full inference completion.")
+    if st.button("Run Reachability Ping Now", type="primary"):
         with st.spinner("Pinging Bittensor subnet endpoints..."):
             statuses = check_all_subnets_health(runtime_keys)
         st.session_state["health_map"] = {s.key: s for s in statuses}
@@ -223,16 +235,17 @@ def _render_network_view(runtime_keys: dict[str, str], health_map: dict[str, Sub
         for h in health_map.values():
             net_lbl = f"SN{h.netuid}" if h.netuid else "API"
             rows_html.append(
-                f"<tr><td><strong>{net_lbl}</strong> · {h.name}</td>"
+                f"<tr><td><strong>{net_lbl}</strong> · {html.escape(h.name)}</td>"
                 f"<td>{status_pill(h.status)}</td>"
+                f'<td class="mono">{html.escape(h.check_type)}</td>'
                 f'<td class="mono">{h.latency_ms:.1f} ms</td>'
                 f'<td class="mono">{h.http_status or "—"}</td>'
-                f'<td class="mono">{h.checked_at}</td>'
-                f"<td>{h.detail}</td></tr>"
+                f'<td class="mono">{html.escape(h.checked_at)}</td>'
+                f"<td>{html.escape(h.detail)}</td></tr>"
             )
         st.markdown(
             '<div class="sm-table-wrap"><table class="sm-table">'
-            "<thead><tr><th>Service</th><th>Health</th><th>Latency</th><th>HTTP</th><th>Checked At</th><th>Detail</th></tr></thead>"
+            "<thead><tr><th>Service</th><th>Reachability</th><th>Check Type</th><th>Latency</th><th>HTTP</th><th>Checked At</th><th>Detail</th></tr></thead>"
             f'<tbody>{"".join(rows_html)}</tbody></table></div>',
             unsafe_allow_html=True,
         )
