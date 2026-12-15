@@ -22,7 +22,7 @@ class CampaignRequest(BaseModel):
         default=False,
         description="In Live mode, allow synthesis even if SN22 evidence fails (explicitly marked ungrounded)",
     )
-    primary_llm_subnet: Literal["chutes", "nineteen"] = Field(default="chutes")
+    primary_llm_subnet: Literal["sybil", "chutes", "heyditto", "nineteen"] = Field(default="sybil")
     enable_arena: bool = Field(default=True, description="Run SN64 vs SN19 side-by-side comparison")
     enable_visuals: bool = Field(default=True, description="Generate hero visual via Corcel SN18")
     timeout_seconds: float = Field(default=35.0, ge=5.0, le=120.0)

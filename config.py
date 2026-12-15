@@ -34,6 +34,16 @@ SUBNET_REGISTRY: dict[str, SubnetSpec] = {
         env_key="DESEARCH_API_KEY",
         docs_url="https://www.desearch.ai/docs",
     ),
+    "sybil": SubnetSpec(
+        key="sybil",
+        name="Sybil Hub (Targon)",
+        netuid=4,
+        role="Confidential Decentralized LLM Inference",
+        base_url="https://api.hub.sybil.com/v1",
+        default_model=os.getenv("SYBIL_MODEL", "zai-org/GLM-5.3-Flash"),
+        env_key="SYBIL_API_KEY",
+        docs_url="https://sybil.com",
+    ),
     "chutes": SubnetSpec(
         key="chutes",
         name="Chutes",
@@ -43,6 +53,16 @@ SUBNET_REGISTRY: dict[str, SubnetSpec] = {
         default_model=os.getenv("CHUTES_MODEL", "Qwen/Qwen3.8-27B-TEE"),
         env_key="CHUTES_API_KEY",
         docs_url="https://chutes.ai",
+    ),
+    "heyditto": SubnetSpec(
+        key="heyditto",
+        name="HeyDitto",
+        netuid=118,
+        role="LLM Inference & Memory Router",
+        base_url="https://router.heyditto.ai/v1",
+        default_model=os.getenv("HEYDITTO_MODEL", "gpt-4o-mini"),
+        env_key="HEYDITTO_API_KEY",
+        docs_url="https://heyditto.ai",
     ),
     "nineteen": SubnetSpec(
         key="nineteen",
@@ -56,9 +76,9 @@ SUBNET_REGISTRY: dict[str, SubnetSpec] = {
     ),
     "corcel": SubnetSpec(
         key="corcel",
-        name="Corcel (Cortex.t)",
+        name="Corcel (Legacy)",
         netuid=18,
-        role="Generative Visual Assets",
+        role="Generative Visual Assets (Legacy/Optional)",
         base_url="https://api.corcel.io/v1",
         default_model=os.getenv("CORCEL_IMAGE_MODEL", "flux-1-schnell"),
         env_key="CORCEL_API_KEY",
@@ -66,6 +86,7 @@ SUBNET_REGISTRY: dict[str, SubnetSpec] = {
     ),
 }
 
+INFERENCE_SUBNET_KEYS = ("sybil", "chutes", "heyditto", "nineteen")
 TAOSTATS_BASE_URL = "https://api.taostats.io/v1"
 DEFAULT_TIMEOUT_SECONDS = 35.0
 

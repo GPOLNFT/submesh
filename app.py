@@ -7,7 +7,7 @@ import html
 import pandas as pd
 import streamlit as st
 
-from config import SUBNET_REGISTRY, get_api_key
+from config import INFERENCE_SUBNET_KEYS, SUBNET_REGISTRY, get_api_key
 from pipeline.report import render_html_report, render_markdown_report, render_pdf_report
 from pipeline.schemas import CampaignRequest, SubMeshRunResult
 from pipeline.workflow import run_submesh_pipeline
@@ -58,10 +58,11 @@ def _render_studio_view(runtime_keys: dict[str, str]) -> None:
         )
         primary_subnet = c_top2.selectbox(
             "Primary Inference Subnet",
-            options=["chutes", "nineteen"],
+            options=list(INFERENCE_SUBNET_KEYS),
+            index=0 if get_api_key("SYBIL_API_KEY", runtime_keys) or not get_api_key("CHUTES_API_KEY", runtime_keys) else 1,
             format_func=lambda k: f"SN{SUBNET_REGISTRY[k].netuid} · {SUBNET_REGISTRY[k].name}",
         )
-        enable_arena = c_top3.checkbox("Subnet Arena (SN64 vs SN19)", value=True)
+        enable_arena = c_top3.checkbox("Subnet Arena (Multi-Subnet)", value=True)
         enable_visuals = c_top4.checkbox("Hero Visual (Corcel SN18)", value=False)
 
         c1, c2, c3 = st.columns([1, 1.2, 1])

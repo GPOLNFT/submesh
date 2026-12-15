@@ -155,8 +155,11 @@ def render_animated_network_map(result: SubMeshRunResult) -> None:
     """Render an execution graph driven directly by real per-subnet telemetry."""
     by_netuid = {t.netuid: t for t in result.telemetry}
     sn22 = by_netuid.get(22)
-    primary_netuid = 64 if result.request.primary_llm_subnet == "chutes" else 19
-    fallback_netuid = 19 if primary_netuid == 64 else 64
+    from config import SUBNET_REGISTRY
+    primary_netuid = SUBNET_REGISTRY[result.request.primary_llm_subnet].netuid
+    # Pick secondary netuid actually logged in telemetry or default standby
+    arena_or_fb = [t.netuid for t in result.telemetry if t.netuid not in {22, 18, primary_netuid}]
+    fallback_netuid = arena_or_fb[0] if arena_or_fb else (64 if primary_netuid == 4 else 19)
     sn_pri = by_netuid.get(primary_netuid)
     sn_sec = by_netuid.get(fallback_netuid)
     sn18 = by_netuid.get(18)

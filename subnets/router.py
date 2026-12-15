@@ -44,8 +44,13 @@ class MultiSubnetRouter:
         self._caller = caller or _default_caller
 
     def _pair_for_primary(self, primary_key: str) -> tuple[SubnetSpec, SubnetSpec]:
-        secondary_key = "nineteen" if primary_key == "chutes" else "chutes"
-        return SUBNET_REGISTRY[primary_key], SUBNET_REGISTRY[secondary_key]
+        fallback_order = ("sybil", "chutes", "heyditto", "nineteen")
+        # Pick first other subnet that has a configured key; otherwise default fallback partner
+        for cand in fallback_order:
+            if cand != primary_key and get_api_key(SUBNET_REGISTRY[cand].env_key, self.runtime_keys):
+                return SUBNET_REGISTRY[primary_key], SUBNET_REGISTRY[cand]
+        default_secondary = "chutes" if primary_key == "sybil" else "nineteen" if primary_key == "chutes" else "sybil"
+        return SUBNET_REGISTRY[primary_key], SUBNET_REGISTRY[default_secondary]
 
     def run_with_fallback(
         self,

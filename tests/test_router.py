@@ -12,6 +12,21 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+
+@pytest.fixture(autouse=True)
+def _isolate_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ensure local .env API keys never leak into deterministic unit tests."""
+    for env_name in (
+        "DESEARCH_API_KEY",
+        "SYBIL_API_KEY",
+        "CHUTES_API_KEY",
+        "HEYDITTO_API_KEY",
+        "NINETEEN_API_KEY",
+        "CORCEL_API_KEY",
+        "TAOSTATS_API_KEY",
+    ):
+        monkeypatch.delenv(env_name, raising=False)
+
 from config import SUBNET_REGISTRY, SubnetSpec
 from pipeline.report import render_html_report, render_markdown_report, render_pdf_report
 from pipeline.schemas import CampaignRequest, SearchSignal, SubnetTelemetry
@@ -218,6 +233,7 @@ def test_json_repair_retry_recovers_once_in_live_mode() -> None:
         prompt="Test automatic JSON repair retry in live mode.",
         execution_mode="live",
         allow_evidence_free=True,
+        primary_llm_subnet="chutes",
         enable_arena=False,
         enable_visuals=False,
     )
@@ -357,6 +373,7 @@ def test_arena_excludes_errored_subnet_from_scoring() -> None:
         prompt="Verify Arena excludes errored subnet output.",
         execution_mode="live",
         allow_evidence_free=True,
+        primary_llm_subnet="chutes",
         enable_arena=True,
         enable_visuals=False,
     )

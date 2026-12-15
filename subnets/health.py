@@ -101,7 +101,7 @@ def check_subnet_health(
             checked_at=now_str,
         )
 
-    if spec.key in {"chutes", "nineteen", "corcel"}:
+    if spec.key in {"sybil", "chutes", "heyditto", "nineteen", "corcel"}:
         url = f"{spec.base_url.rstrip('/')}/models"
         headers = {"Authorization": f"Bearer {api_key}"}
         status, lat, code, detail = _ping_endpoint(url, headers, transport=transport)
