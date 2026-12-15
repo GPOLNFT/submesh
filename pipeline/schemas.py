@@ -22,6 +22,10 @@ class CampaignRequest(BaseModel):
         default=False,
         description="In Live mode, allow synthesis even if SN22 evidence fails (explicitly marked ungrounded)",
     )
+    skip_web_search: bool = Field(
+        default=False,
+        description="Skip SN22 web search intentionally (runs Live AI Synthesis, Arena & Visuals directly)",
+    )
     primary_llm_subnet: Literal["sybil", "chutes", "heyditto", "nineteen"] = Field(default="sybil")
     enable_arena: bool = Field(default=True, description="Run SN64 vs SN19 side-by-side comparison")
     enable_visuals: bool = Field(default=True, description="Generate hero visual via Corcel SN18")

@@ -150,46 +150,63 @@ def run_submesh_pipeline(
             progress_cb(msg)
 
     # Stage 1: Live Intelligence (SN22 DeSearch)
-    _notify("Stage 1/3 — Gathering live Web, X & Reddit evidence (SN22: DeSearch)...")
-    desearch_key = get_api_key("DESEARCH_API_KEY", keys)
-    signals, sn22_tel = fetch_live_intelligence(
-        req.business_name,
-        req.prompt,
-        desearch_key,
-        execution_mode=req.execution_mode,
-        timeout_seconds=req.timeout_seconds,
-    )
-    telemetry.append(sn22_tel)
-    if sn22_tel.status == "error":
-        errors.append(sn22_tel.detail)
-
-    evidence_status: Literal["verified_live", "simulated", "unavailable"]
-    if req.execution_mode == "demo":
-        evidence_status = "simulated"
-    elif sn22_tel.status == "live" and signals:
-        evidence_status = "verified_live"
-    else:
+    if req.skip_web_search and req.execution_mode == "live":
+        _notify("Stage 1/3 — Skipping SN22 web search (Live AI + Arena mode selected)...")
+        signals = []
+        sn22_tel = SubnetTelemetry(
+            step_name="1. Live Market Intelligence",
+            subnet_name="DeSearch / Datura",
+            netuid=22,
+            model_or_endpoint="ai_search (skipped)",
+            latency_ms=0.0,
+            status="skipped",
+            routing_path="primary",
+            cost_usd=0.0,
+            cost_status="actual",
+            detail="Skipped by user (Live AI & Visuals mode).",
+        )
+        telemetry.append(sn22_tel)
         evidence_status = "unavailable"
+    else:
+        _notify("Stage 1/3 — Gathering live Web, X & Reddit evidence (SN22: DeSearch)...")
+        desearch_key = get_api_key("DESEARCH_API_KEY", keys)
+        signals, sn22_tel = fetch_live_intelligence(
+            req.business_name,
+            req.prompt,
+            desearch_key,
+            execution_mode=req.execution_mode,
+            timeout_seconds=req.timeout_seconds,
+        )
+        telemetry.append(sn22_tel)
+        if sn22_tel.status == "error":
+            errors.append(sn22_tel.detail)
 
-    # P0 Guard: in Live Mode, halt synthesis when live evidence is unavailable unless explicitly overridden
-    if req.execution_mode == "live" and evidence_status == "unavailable" and not req.allow_evidence_free:
-        errors.append(
-            "Synthesis halted: Live SN22 evidence is unavailable. Enable 'Allow Evidence-Free Analysis' to run without live signals."
-        )
-        total_ms = round((time.perf_counter() - started) * 1000.0, 1)
-        return SubMeshRunResult(
-            request=req,
-            evidence_status=evidence_status,
-            signals=[],
-            brief=None,
-            arena=None,
-            visual=None,
-            telemetry=telemetry,
-            errors=errors,
-            total_latency_ms=total_ms,
-            cost_summary=_build_cost_summary(telemetry),
-            distinct_live_netuids=[],
-        )
+        if req.execution_mode == "demo":
+            evidence_status = "simulated"
+        elif sn22_tel.status == "live" and signals:
+            evidence_status = "verified_live"
+        else:
+            evidence_status = "unavailable"
+
+        # P0 Guard: in Live Mode, halt synthesis when live evidence is unavailable unless explicitly overridden
+        if req.execution_mode == "live" and evidence_status == "unavailable" and not req.allow_evidence_free:
+            errors.append(
+                "Synthesis halted: Live SN22 evidence is unavailable. Use 'Live AI & Arena' mode or enable 'Allow Evidence-Free Analysis'."
+            )
+            total_ms = round((time.perf_counter() - started) * 1000.0, 1)
+            return SubMeshRunResult(
+                request=req,
+                evidence_status=evidence_status,
+                signals=[],
+                brief=None,
+                arena=None,
+                visual=None,
+                telemetry=telemetry,
+                errors=errors,
+                total_latency_ms=total_ms,
+                cost_summary=_build_cost_summary(telemetry),
+                distinct_live_netuids=[],
+            )
 
     # Stage 2A: Strategy Synthesis + 1-shot JSON Repair Retry
     _notify(f"Stage 2/3 — Synthesizing strategy brief (Primary: {req.primary_llm_subnet})...")
@@ -309,11 +326,12 @@ def run_submesh_pipeline(
         else:
             arena_result.recommended_winner = ""
 
-    # Stage 3: Generative Visual Asset (Corcel / SN18)
+    # Stage 3: Generative Visual Asset (SN118 HeyDitto / Legacy Corcel)
     visual_asset = None
     if req.enable_visuals:
-        _notify("Stage 3/3 — Generating campaign hero visual (Corcel / SN18)...")
+        _notify("Stage 3/3 — Generating campaign hero visual (SN118 HeyDitto)...")
         corcel_key = get_api_key("CORCEL_API_KEY", keys)
+        heyditto_key = get_api_key("HEYDITTO_API_KEY", keys)
         img_prompt = (
             brief.image_prompt
             if brief
@@ -322,6 +340,7 @@ def run_submesh_pipeline(
         visual_asset, visual_tel = generate_campaign_visual(
             img_prompt,
             corcel_key,
+            heyditto_api_key=heyditto_key,
             execution_mode=req.execution_mode,
             timeout_seconds=max(req.timeout_seconds, 45.0),
         )

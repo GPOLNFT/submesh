@@ -385,6 +385,48 @@ def test_arena_excludes_errored_subnet_from_scoring() -> None:
     assert any("Arena SN19" in err for err in result.errors)
 
 
+def test_sn118_heyditto_visual_extraction_and_skip_web_search() -> None:
+    fake_b64 = "aGVsbG9pbWFnZQ=="
+    transport = httpx.MockTransport(
+        lambda req: httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"role": "assistant", "content": f"![Generated](data:image/jpeg;base64,{fake_b64})"}}],
+                "usage": {"total_tokens": 2150, "cost": 0.0025},
+            },
+        )
+    )
+    asset, tel = generate_campaign_visual(
+        "minimalist tech visual",
+        api_key="",
+        heyditto_api_key="ditto_mcp_test",
+        execution_mode="live",
+        transport=transport,
+    )
+    assert asset.status == "live"
+    assert asset.image_b64 == fake_b64
+    assert tel.netuid == 118 and tel.cost_status == "actual" and tel.cost_usd == 0.0025
+
+    def ok_caller(spec: SubnetSpec, api_key: str, system_prompt: str, user_prompt: str, timeout_seconds: float) -> OpenAICallResult:
+        return OpenAICallResult(_valid_brief_json("SN4"), 55.0, spec.default_model)
+
+    router = MultiSubnetRouter(runtime_keys={"SYBIL_API_KEY": "hub_1"}, caller=ok_caller)
+    req = CampaignRequest(
+        business_name="SubMesh",
+        prompt="Run live AI without SN22 web search cleanly.",
+        execution_mode="live",
+        skip_web_search=True,
+        allow_evidence_free=True,
+        primary_llm_subnet="sybil",
+        enable_arena=False,
+        enable_visuals=False,
+    )
+    res = run_submesh_pipeline(req, runtime_keys={"SYBIL_API_KEY": "hub_1"}, router=router)
+    assert res.errors == []
+    assert res.brief is not None
+    assert res.telemetry[0].status == "skipped"
+
+
 def test_p0_evidence_guard_blocks_ungrounded_live_synthesis_and_tracks_unknown_cost() -> None:
     req = CampaignRequest(
         business_name="SubMesh",

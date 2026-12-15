@@ -62,17 +62,18 @@ def render_sidebar_brand(mode_label: str, runtime_keys: dict[str, str], health_m
     st.sidebar.markdown("---")
     st.sidebar.markdown(
         '<div style="font-size:0.72rem;color:#94A3B8;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">'
-        'Subnet Network</div>',
+        'Connected AIs</div>',
         unsafe_allow_html=True,
     )
-    for spec in SUBNET_REGISTRY.values():
+    for key in ("sybil", "heyditto", "desearch", "chutes"):
+        spec = SUBNET_REGISTRY[key]
         h = health_map.get(spec.key)
         if h:
-            pill = status_pill(h.status, h.status.replace("_", " "))
+            pill = status_pill(h.status, "Live" if h.status == "verified_live" else h.status.replace("_", " "))
         elif get_api_key(spec.env_key, runtime_keys):
-            pill = status_pill("simulated", "Key Set (Unverified)")
+            pill = status_pill("simulated", "Ready")
         else:
-            pill = status_pill("no_key", "No Key")
+            pill = status_pill("no_key", "Not Set")
 
         st.sidebar.markdown(
             f'<div class="health-item"><span><strong>SN{spec.netuid}</strong> {html.escape(spec.name)}</span>{pill}</div>',
@@ -170,7 +171,7 @@ def render_animated_network_map(result: SubMeshRunResult) -> None:
     fallback_netuid = arena_or_fb[0] if arena_or_fb else (64 if primary_netuid == 4 else 19)
     sn_pri = by_netuid.get(primary_netuid)
     sn_sec = by_netuid.get(fallback_netuid)
-    sn18 = by_netuid.get(18)
+    sn18 = by_netuid.get(18) or (by_netuid.get(118) if any("Hero Visual" in t.step_name for t in result.telemetry) else None)
 
     c22, l22 = _node_style(sn22.status if sn22 else None)
     cp, lp = _node_style(sn_pri.status if sn_pri else None)
@@ -181,6 +182,7 @@ def render_animated_network_map(result: SubMeshRunResult) -> None:
     latp = f"{sn_pri.latency_ms:.0f} ms" if sn_pri else "—"
     lats = f"{sn_sec.latency_ms:.0f} ms" if sn_sec else "—"
     lat18 = f"{sn18.latency_ms:.0f} ms" if sn18 else ("Export" if result.brief else "Halted")
+    vis_net = f"SN{sn18.netuid}" if sn18 else "Export"
 
     used_fallback = any(t.routing_path == "fallback" for t in result.telemetry)
     p_cls = "flow-anim" if sn_pri and sn_pri.status in {"live", "simulated"} else ""
@@ -229,8 +231,8 @@ def render_animated_network_map(result: SubMeshRunResult) -> None:
             <text x="577" y="144" fill="{cs}" font-size="11" text-anchor="middle">Secondary ({html.escape(lats)})</text>
 
             <rect x="750" y="56" width="155" height="64" rx="12" fill="#172434" stroke="{c18}" stroke-width="1.5"/>
-            <text x="827" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN18 · {html.escape(l18)}</text>
-            <text x="827" y="103" fill="{c18}" font-size="11" text-anchor="middle">Brief &amp; Visual ({html.escape(lat18)})</text>
+            <text x="827" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">{html.escape(vis_net)} · {html.escape(l18)}</text>
+            <text x="827" y="103" fill="{c18}" font-size="11" text-anchor="middle">Visual &amp; Brief ({html.escape(lat18)})</text>
           </svg>
         </div>
         """,
