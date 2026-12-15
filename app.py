@@ -122,30 +122,6 @@ def _render_studio_view(runtime_keys: dict[str, str]) -> None:
     if result.errors:
         st.error("Live execution reported errors (never masked with fake data):\n- " + "\n- ".join(result.errors))
 
-    base_name = result.request.business_name.lower().replace(" ", "_")
-    d1, d2, d3 = st.columns(3)
-    d1.download_button(
-        "Download PDF Brief",
-        data=render_pdf_report(result),
-        file_name=f"{base_name}_submesh_brief.pdf",
-        mime="application/pdf",
-        use_container_width=True,
-    )
-    d2.download_button(
-        "Download HTML Brief",
-        data=render_html_report(result),
-        file_name=f"{base_name}_submesh_brief.html",
-        mime="text/html",
-        use_container_width=True,
-    )
-    d3.download_button(
-        "Download Markdown Brief",
-        data=render_markdown_report(result),
-        file_name=f"{base_name}_submesh_brief.md",
-        mime="text/markdown",
-        use_container_width=True,
-    )
-
     if result.evidence_status == "unavailable" and result.brief:
         st.warning("UNGROUNDED BRIEF: Live SN22 evidence failed; generated only because Evidence-Free Analysis was explicitly enabled.")
 
@@ -328,6 +304,39 @@ def _render_settings_view(runtime_keys: dict[str, str]) -> None:
             st.success("Session keys updated. Go to Network & Health to verify live connectivity.")
 
 
+def _render_export_bar(result: SubMeshRunResult | None) -> None:
+    """Always-visible top export action bar when a run result exists."""
+    if not result:
+        return
+    base_name = result.request.business_name.lower().replace(" ", "_")
+    d1, d2, d3 = st.columns(3)
+    d1.download_button(
+        "Download PDF Brief",
+        data=render_pdf_report(result),
+        file_name=f"{base_name}_submesh_brief.pdf",
+        mime="application/pdf",
+        use_container_width=True,
+        key="top_dl_pdf",
+    )
+    d2.download_button(
+        "Download HTML Brief",
+        data=render_html_report(result),
+        file_name=f"{base_name}_submesh_brief.html",
+        mime="text/html",
+        use_container_width=True,
+        key="top_dl_html",
+    )
+    d3.download_button(
+        "Download Markdown Brief",
+        data=render_markdown_report(result),
+        file_name=f"{base_name}_submesh_brief.md",
+        mime="text/markdown",
+        use_container_width=True,
+        key="top_dl_md",
+    )
+    st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
+
+
 def main() -> None:
     """Application entrypoint."""
     inject_theme()
@@ -342,11 +351,11 @@ def main() -> None:
     page_meta = {
         "Intelligence Studio": (
             "Decentralized Intelligence Studio",
-            "Research live Web/X/Reddit evidence (SN22), route across independent subnets (SN64 <-> SN19), and export verified briefs.",
+            "Research live Web/X/Reddit evidence (SN22), route across independent subnets (SN4 <-> SN118 <-> SN64), and export verified briefs.",
         ),
         "Subnet Arena": (
             "Subnet Arena & Decision Scoring",
-            "Benchmark SN64 vs SN19 side-by-side using transparent, rule-based evidence and actionability criteria.",
+            "Benchmark two independent Bittensor subnets side-by-side using transparent, rule-based evidence and actionability criteria.",
         ),
         "Evidence Library": (
             "Live Evidence Library (SN22)",
@@ -367,6 +376,7 @@ def main() -> None:
     }
     title, sub = page_meta[page]
     render_top_header(title, sub, result)
+    _render_export_bar(result)
 
     if page == "Intelligence Studio":
         _render_studio_view(runtime_keys)
