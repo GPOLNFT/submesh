@@ -137,15 +137,17 @@ def render_top_header(page_title: str, subtitle: str, result: SubMeshRunResult |
             ("Source Proof", proof_lbl, f"{len(result.signals)} sources checked"),
         ]
 
-    cols = st.columns(4)
-    for col, (lbl, val, sub) in zip(cols, cards):
-        col.markdown(
-            f'<div class="kpi-card"><div class="kpi-label">{html.escape(lbl)}</div>'
-            f'<div class="kpi-value">{html.escape(val)}</div>'
-            f'<div class="kpi-sub">{html.escape(sub)}</div></div>',
-            unsafe_allow_html=True,
-        )
-    st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
+    cards_html = "".join(
+        f'<div class="kpi-card"><div class="kpi-label">{html.escape(lbl)}</div>'
+        f'<div class="kpi-value">{html.escape(val)}</div>'
+        f'<div class="kpi-sub">{html.escape(sub)}</div></div>'
+        for lbl, val, sub in cards
+    )
+    st.markdown(
+        f'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:14px;">'
+        f'{cards_html}</div>',
+        unsafe_allow_html=True,
+    )
 
 
 def _node_style(status: str | None) -> tuple[str, str]:
