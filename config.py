@@ -60,7 +60,7 @@ SUBNET_REGISTRY: dict[str, SubnetSpec] = {
         netuid=118,
         role="LLM Inference & Memory Router",
         base_url="https://router.heyditto.ai/v1",
-        default_model=os.getenv("HEYDITTO_MODEL", "gpt-4o-mini"),
+        default_model=os.getenv("HEYDITTO_MODEL", "deepseek/deepseek-v4.1-flash-1214"),
         env_key="HEYDITTO_API_KEY",
         docs_url="https://heyditto.ai",
     ),
