@@ -44,12 +44,12 @@ class MultiSubnetRouter:
         self._caller = caller or _default_caller
 
     def _pair_for_primary(self, primary_key: str) -> tuple[SubnetSpec, SubnetSpec]:
-        fallback_order = ("sybil", "chutes", "heyditto", "nineteen")
+        fallback_order = ("sybil", "heyditto", "chutes", "nineteen")
         # Pick first other subnet that has a configured key; otherwise default fallback partner
         for cand in fallback_order:
             if cand != primary_key and get_api_key(SUBNET_REGISTRY[cand].env_key, self.runtime_keys):
                 return SUBNET_REGISTRY[primary_key], SUBNET_REGISTRY[cand]
-        default_secondary = "chutes" if primary_key == "sybil" else "nineteen" if primary_key == "chutes" else "sybil"
+        default_secondary = "heyditto" if primary_key == "sybil" else "nineteen" if primary_key == "chutes" else "sybil"
         return SUBNET_REGISTRY[primary_key], SUBNET_REGISTRY[default_secondary]
 
     def run_with_fallback(
@@ -101,6 +101,8 @@ class MultiSubnetRouter:
                         latency_ms=res.latency_ms,
                         status="live",
                         routing_path="primary",
+                        cost_usd=res.cost_usd,
+                        cost_status="actual" if res.cost_usd is not None else "unknown",
                         tokens_used=res.tokens_used,
                         detail="Completed on primary subnet.",
                     )
@@ -142,6 +144,8 @@ class MultiSubnetRouter:
                         latency_ms=res.latency_ms,
                         status="fallback_live",
                         routing_path="fallback",
+                        cost_usd=res.cost_usd,
+                        cost_status="actual" if res.cost_usd is not None else "unknown",
                         tokens_used=res.tokens_used,
                         detail=reason,
                     )
@@ -183,9 +187,9 @@ class MultiSubnetRouter:
         """Execute the same prompt in parallel across SN64 and SN19 for side-by-side evaluation."""
         spec_a, spec_b = self._pair_for_primary(primary_key)
 
-        def _exec_one(spec: SubnetSpec, sim_text: str) -> tuple[str, float, str, str, str, int | None]:
+        def _exec_one(spec: SubnetSpec, sim_text: str) -> tuple[str, float, str, str, str, int | None, float | None]:
             if execution_mode == "demo":
-                return sim_text, 28.0, spec.default_model, "simulated", "Demo Simulation Mode.", None
+                return sim_text, 28.0, spec.default_model, "simulated", "Demo Simulation Mode.", None, 0.0
 
             key = get_api_key(spec.env_key, self.runtime_keys)
             if not key:
@@ -196,10 +200,11 @@ class MultiSubnetRouter:
                     "error",
                     f"{spec.env_key} missing in Live Mode.",
                     None,
+                    None,
                 )
             try:
                 res = self._caller(spec, key, system_prompt, user_prompt, timeout_seconds)
-                return res.text, res.latency_ms, res.model, "live", "Parallel arena response.", res.tokens_used
+                return res.text, res.latency_ms, res.model, "live", "Parallel arena response.", res.tokens_used, res.cost_usd
             except Exception as exc:
                 return (
                     f"[ERROR] SN{spec.netuid} failed: {exc}",
@@ -208,13 +213,14 @@ class MultiSubnetRouter:
                     "error",
                     str(exc),
                     None,
+                    None,
                 )
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             fut_a = pool.submit(_exec_one, spec_a, simulated_a)
             fut_b = pool.submit(_exec_one, spec_b, simulated_b)
-            out_a, lat_a, mod_a, stat_a, det_a, tok_a = fut_a.result()
-            out_b, lat_b, mod_b, stat_b, det_b, tok_b = fut_b.result()
+            out_a, lat_a, mod_a, stat_a, det_a, tok_a, cost_a = fut_a.result()
+            out_b, lat_b, mod_b, stat_b, det_b, tok_b, cost_b = fut_b.result()
 
         telemetry = [
             SubnetTelemetry(
@@ -225,6 +231,8 @@ class MultiSubnetRouter:
                 latency_ms=lat_a,
                 status=stat_a,  # type: ignore[arg-type]
                 routing_path="arena",
+                cost_usd=cost_a,
+                cost_status="actual" if cost_a is not None else "unknown",
                 tokens_used=tok_a,
                 detail=det_a,
             ),
@@ -236,6 +244,8 @@ class MultiSubnetRouter:
                 latency_ms=lat_b,
                 status=stat_b,  # type: ignore[arg-type]
                 routing_path="arena",
+                cost_usd=cost_b,
+                cost_status="actual" if cost_b is not None else "unknown",
                 tokens_used=tok_b,
                 detail=det_b,
             ),

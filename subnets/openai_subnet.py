@@ -21,6 +21,7 @@ class OpenAICallResult:
     latency_ms: float
     model: str
     tokens_used: int | None = None
+    cost_usd: float | None = None
 
 
 def call_openai_compatible_subnet(
@@ -90,12 +91,17 @@ def call_openai_compatible_subnet(
 
     usage = data.get("usage") if isinstance(data, dict) else None
     tokens_used = None
-    if isinstance(usage, dict) and isinstance(usage.get("total_tokens"), int):
-        tokens_used = usage["total_tokens"]
+    cost_usd = None
+    if isinstance(usage, dict):
+        if isinstance(usage.get("total_tokens"), int):
+            tokens_used = usage["total_tokens"]
+        if isinstance(usage.get("cost"), (int, float)):
+            cost_usd = round(float(usage["cost"]), 6)
 
     return OpenAICallResult(
         text=content.strip(),
         latency_ms=elapsed_ms,
         model=chosen_model,
         tokens_used=tokens_used,
+        cost_usd=cost_usd,
     )
