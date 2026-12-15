@@ -79,8 +79,16 @@ def _render_studio_view(runtime_keys: dict[str, str]) -> None:
             height=90,
         )
         timeout_seconds = st.slider("Per-Subnet Timeout (seconds)", min_value=10, max_value=90, value=35)
+        st.markdown(
+            '<div class="allow-guard-box">'
+            '<div class="allow-guard-title">Evidence Guard Override (Optional)</div>'
+            '<div style="font-size:0.8rem;color:#CBD5E1;margin-bottom:4px;">'
+            "If SN22 live search fails (e.g. balance required), synthesis halts by default. Check below only to run ungrounded inference on SN4/SN118/SN64:"
+            "</div></div>",
+            unsafe_allow_html=True,
+        )
         allow_evidence_free = st.checkbox(
-            "Allow Evidence-Free Analysis if SN22 fails (explicitly marked ungrounded)",
+            "Allow Evidence-Free Analysis if SN22 fails (marks output as UNGROUNDED)",
             value=False,
         )
         submitted = st.form_submit_button("Generate Intelligence Report ->", type="primary", use_container_width=True)
@@ -305,13 +313,13 @@ def _render_settings_view(runtime_keys: dict[str, str]) -> None:
 
 
 def _render_export_bar(result: SubMeshRunResult | None) -> None:
-    """Always-visible top export action bar when a run result exists."""
+    """Always-visible top colored export action bar when a run result exists."""
     if not result:
         return
     base_name = result.request.business_name.lower().replace(" ", "_")
     d1, d2, d3 = st.columns(3)
     d1.download_button(
-        "Download PDF Brief",
+        "⬇ Download PDF Brief",
         data=render_pdf_report(result),
         file_name=f"{base_name}_submesh_brief.pdf",
         mime="application/pdf",
@@ -319,7 +327,7 @@ def _render_export_bar(result: SubMeshRunResult | None) -> None:
         key="top_dl_pdf",
     )
     d2.download_button(
-        "Download HTML Brief",
+        "⬇ Download HTML Brief",
         data=render_html_report(result),
         file_name=f"{base_name}_submesh_brief.html",
         mime="text/html",
@@ -327,7 +335,7 @@ def _render_export_bar(result: SubMeshRunResult | None) -> None:
         key="top_dl_html",
     )
     d3.download_button(
-        "Download Markdown Brief",
+        "⬇ Download Markdown Brief",
         data=render_markdown_report(result),
         file_name=f"{base_name}_submesh_brief.md",
         mime="text/markdown",
@@ -335,6 +343,49 @@ def _render_export_bar(result: SubMeshRunResult | None) -> None:
         key="top_dl_md",
     )
     st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
+
+
+def _render_how_to_use_view() -> None:
+    """Interactive step-by-step usage guide for users and hackathon judges."""
+    st.markdown(
+        '<div class="sm-grid-2">'
+        '<div class="guide-card"><span class="guide-step">STEP 01 · MODE &amp; KEYS</span>'
+        '<h4 style="margin:4px 0 8px 0;">Choose Live or Demo Mode</h4>'
+        '<p style="color:#CBD5E1;font-size:0.86rem;line-height:1.6;">'
+        'In <strong>Settings &amp; Keys</strong> (or <code>.env</code>), add your Bittensor subnet keys. '
+        '<strong>SN4 (Sybil)</strong> and <strong>SN118 (HeyDitto)</strong> work live on free starter tiers. '
+        'You can also select <strong>Demo Simulation</strong> to preview the entire pipeline offline.</p></div>'
+        '<div class="guide-card"><span class="guide-step">STEP 02 · EVIDENCE GUARD</span>'
+        '<h4 style="margin:4px 0 8px 0;">Run Intelligence Studio</h4>'
+        '<p style="color:#CBD5E1;font-size:0.86rem;line-height:1.6;">'
+        'Describe your product and business challenge. <strong>SN22 (DeSearch)</strong> queries live Web/X/Reddit signals. '
+        'If SN22 fails in Live mode, synthesis halts automatically unless you explicitly tick '
+        '<strong>Allow Evidence-Free Analysis</strong>.</p></div>'
+        '<div class="guide-card"><span class="guide-step">STEP 03 · SUBNET ARENA</span>'
+        '<h4 style="margin:4px 0 8px 0;">Compare Subnets &amp; Radar</h4>'
+        '<p style="color:#CBD5E1;font-size:0.86rem;line-height:1.6;">'
+        'With <strong>Subnet Arena</strong> enabled, two distinct subnets (e.g. SN4 vs SN118) execute in parallel. '
+        'Inspect the <strong>5-axis Radar Chart</strong> and transparent heuristic breakdown in <strong>Subnet Arena</strong>.</p></div>'
+        '<div class="guide-card"><span class="guide-step">STEP 04 · AUDIT &amp; EXPORT</span>'
+        '<h4 style="margin:4px 0 8px 0;">Verify Ledger &amp; Download</h4>'
+        '<p style="color:#CBD5E1;font-size:0.86rem;line-height:1.6;">'
+        'Check per-call <code>netuid</code>, latency, and 3-way cost accounting (<em>Actual / Estimated / Unknown</em>) in '
+        '<strong>Execution Ledger</strong>, or verify live endpoints in <strong>Network &amp; Health</strong>. '
+        'Download the finished brief anytime using the colored <strong>⬇ PDF / HTML / Markdown</strong> bar at the top.</p></div>'
+        '</div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
+    st.markdown(
+        '<div class="sm-panel">'
+        '<div class="kpi-label" style="margin-bottom:8px;">Telemetry Status Badges</div>'
+        f'{status_pill("live")} &nbsp; Real API call succeeded &nbsp;&nbsp; '
+        f'{status_pill("fallback_live")} &nbsp; Primary failed, secondary subnet took over &nbsp;&nbsp; '
+        f'{status_pill("simulated")} &nbsp; Offline Demo Mode &nbsp;&nbsp; '
+        f'{status_pill("error")} &nbsp; Real API call failed (never masked)'
+        '</div>',
+        unsafe_allow_html=True,
+    )
 
 
 def main() -> None:
@@ -373,6 +424,10 @@ def main() -> None:
             "API Keys & Configuration",
             "Manage session-scoped Bittensor subnet API keys securely.",
         ),
+        "How to Use": (
+            "How to Use SubMesh",
+            "Step-by-step guide to running Live Multi-Subnet workflows, Subnet Arena comparisons, and exporting briefs.",
+        ),
     }
     title, sub = page_meta[page]
     render_top_header(title, sub, result)
@@ -390,6 +445,8 @@ def main() -> None:
         _render_network_view(runtime_keys, health_map)
     elif page == "Settings & Keys":
         _render_settings_view(runtime_keys)
+    elif page == "How to Use":
+        _render_how_to_use_view()
 
 
 if __name__ == "__main__":

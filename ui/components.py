@@ -54,6 +54,7 @@ def render_sidebar_brand(mode_label: str, runtime_keys: dict[str, str], health_m
             "Execution Ledger",
             "Network & Health",
             "Settings & Keys",
+            "How to Use",
         ],
         label_visibility="collapsed",
     )
@@ -187,7 +188,7 @@ def render_animated_network_map(result: SubMeshRunResult) -> None:
 
     st.markdown(
         f"""
-        <div class="sm-panel">
+        <div class="sm-canvas">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
             <span style="font-weight:600;color:#F8FAFC;">● {html.escape(caption)}</span>
             <span style="font-size:0.78rem;color:#94A3B8;">
