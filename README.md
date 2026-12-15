@@ -2,11 +2,11 @@
 
 [![SubMesh CI](https://github.com/GPOLNFT/submesh/actions/workflows/ci.yml/badge.svg)](https://github.com/GPOLNFT/submesh/actions/workflows/ci.yml)
 
-**Evidence-to-Action Decentralized Market Intelligence & Decision Engine on Bittensor**
+**One business question in, one source-backed action plan out — researched live, cross-checked across independent Bittensor AIs, never guessed.**
+
+> **Problem & Solution in One Sentence:** Single AI tools often hallucinate outdated strategies with no proof or backup; **SubMesh** pulls live web/social evidence (`SN22`), runs independent Bittensor AIs (`SN4`, `SN118`, `SN64`) side-by-side with automatic failover, and exports a verified brief you can audit.
 
 > Built for the **2026 Bittensor Global Hackathon (HackQuest)** — **Track 3: Build with Bittensor Subnets**
-
-SubMesh transforms a single business or product challenge into a verifiable, evidence-backed decision brief by orchestrating **genuinely distinct Bittensor Subnets** (`SN22`, `SN4`, `SN64`, `SN118`, `SN19`) with reliable cross-subnet routing, automatic failover, side-by-side **Subnet Arena** scoring, and full execution telemetry.
 
 ---
 

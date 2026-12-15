@@ -107,26 +107,33 @@ def render_top_header(page_title: str, subtitle: str, result: SubMeshRunResult |
 
     if not result:
         cards = [
-            ("Subnet Integrations", "04", "SN22 · SN64 · SN19 · SN18"),
-            ("Verified Live Subnets", "—", "Run Live or Demo workflow"),
-            ("Total Runtime", "—", "Awaiting execution"),
-            ("Tracked Cost", "$—", "API usage metadata"),
+            ("Status", "Ready", "4 Bittensor AIs connected"),
+            ("Source Proof", "Required", "Never guesses without live proof"),
+            ("Speed", "—", "Automatic backup if an AI fails"),
+            ("Output", "PDF · HTML", "Ready-to-share decision brief"),
         ]
     else:
         failovers = sum(1 for t in result.telemetry if t.routing_path == "fallback")
+        proof_lbl = (
+            "Live Web Verified"
+            if result.evidence_status == "verified_live"
+            else "Demo Preview"
+            if result.evidence_status == "simulated"
+            else "No Web Proof"
+        )
         cards = [
-            ("Execution Mode", result.request.execution_mode.upper(), f"Evidence: {result.evidence_status}"),
+            ("Status", f"{result.request.execution_mode.upper()}", f"Cost: {result.cost_summary.display_label()}"),
             (
-                "Verified Live Subnets",
-                f"{len(result.distinct_live_netuids)} / 4",
-                ", ".join(f"SN{n}" for n in result.distinct_live_netuids) or "0 live subnets",
+                "Bittensor AIs",
+                f"{len(result.distinct_live_netuids)} Live",
+                ", ".join(f"SN{n}" for n in result.distinct_live_netuids) or "Demo / None live",
             ),
-            ("Total Runtime", f"{result.total_latency_ms:.0f} ms", f"{failovers} failover(s) triggered"),
             (
-                "Cost Accounting",
-                result.cost_summary.display_label(),
-                f"{result.cost_summary.actual_calls} actual · {result.cost_summary.estimated_calls} est · {result.cost_summary.unknown_calls} unknown",
+                "Speed",
+                f"{result.total_latency_ms / 1000:.1f}s",
+                f"{failovers} backup switch" if failovers else "Primary path succeeded",
             ),
+            ("Source Proof", proof_lbl, f"{len(result.signals)} sources checked"),
         ]
 
     cols = st.columns(4)

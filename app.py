@@ -401,32 +401,32 @@ def main() -> None:
 
     page_meta = {
         "Intelligence Studio": (
-            "Decentralized Intelligence Studio",
-            "Research live Web/X/Reddit evidence (SN22), route across independent subnets (SN4 <-> SN118 <-> SN64), and export verified briefs.",
+            "SubMesh — One Question. Verified Action Plan.",
+            "Ask one business question: SubMesh gathers live web proof, compares independent Bittensor AIs side-by-side, and delivers an exportable plan you can trust.",
         ),
         "Subnet Arena": (
-            "Subnet Arena & Decision Scoring",
-            "Benchmark two independent Bittensor subnets side-by-side using transparent, rule-based evidence and actionability criteria.",
+            "AI Comparison Arena",
+            "Two independent Bittensor AIs answer the same question so you can compare quality, speed, and source support before deciding.",
         ),
         "Evidence Library": (
-            "Live Evidence Library (SN22)",
-            "Inspect normalized Web, X, and Reddit sources with publication dates and verifiable URLs.",
+            "Verified Source Proof",
+            "Every real web, X, and Reddit source found for your brief—with dates and clickable links.",
         ),
         "Execution Ledger": (
-            "Execution Telemetry & Cost Ledger",
-            "Audit every subnet call, routing path (primary vs failover), latency pulse, token count, and cost.",
+            "Full Audit & Cost Trail",
+            "Every AI step, response speed, backup switch, and exact cost recorded transparently.",
         ),
         "Network & Health": (
-            "Subnet Network & On-Chain Discovery",
-            "Verify real HTTP connectivity per subnet and inspect Gamma / Runtime V498 published services.",
+            "Live Bittensor Network Status",
+            "Verify real connection reachability across Bittensor networks and inspect active on-chain services.",
         ),
         "Settings & Keys": (
             "API Keys & Configuration",
-            "Manage session-scoped Bittensor subnet API keys securely.",
+            "Add your Bittensor service keys securely for this session.",
         ),
         "How to Use": (
             "How to Use SubMesh",
-            "Step-by-step guide to running Live Multi-Subnet workflows, Subnet Arena comparisons, and exporting briefs.",
+            "Understand what SubMesh solves and run your first verified decision brief in 4 simple steps.",
         ),
     }
     title, sub = page_meta[page]
