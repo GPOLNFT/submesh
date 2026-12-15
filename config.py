@@ -40,7 +40,7 @@ SUBNET_REGISTRY: dict[str, SubnetSpec] = {
         netuid=4,
         role="Confidential Decentralized LLM Inference",
         base_url="https://api.hub.sybil.com/v1",
-        default_model=os.getenv("SYBIL_MODEL", "zai-org/GLM-5.3-Flash"),
+        default_model=os.getenv("SYBIL_MODEL", "deepseek-ai/DeepSeek-V4.1-Flash-1017"),
         env_key="SYBIL_API_KEY",
         docs_url="https://sybil.com",
     ),
