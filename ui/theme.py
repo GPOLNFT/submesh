@@ -222,32 +222,38 @@ label[data-baseweb="radio"]:has(input:checked) > div:first-child {
     box-shadow: 0 10px 28px rgba(45, 212, 191, 0.34);
 }
 
-/* Colored Export Download Buttons (PDF = Cyan/Blue, HTML = Violet, Markdown = Emerald) */
+/* Colored Export Download Buttons (PDF = Cyan/Teal, HTML = Violet, Markdown = Emerald) */
+div[data-testid="stHorizontalBlock"]:has(.stDownloadButton) div[data-testid="stColumn"]:nth-child(1) .stDownloadButton > button,
 div[data-testid="stHorizontalBlock"]:has(.stDownloadButton) div[data-testid="column"]:nth-child(1) .stDownloadButton > button {
-    background: linear-gradient(135deg, rgba(14, 165, 233, 0.22), rgba(45, 212, 191, 0.16)) !important;
-    border: 1px solid rgba(45, 212, 191, 0.50) !important;
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.24), rgba(45, 212, 191, 0.18)) !important;
+    border: 1px solid rgba(45, 212, 191, 0.55) !important;
     color: #5EEAD4 !important;
 }
+div[data-testid="stHorizontalBlock"]:has(.stDownloadButton) div[data-testid="stColumn"]:nth-child(1) .stDownloadButton > button:hover,
 div[data-testid="stHorizontalBlock"]:has(.stDownloadButton) div[data-testid="column"]:nth-child(1) .stDownloadButton > button:hover {
-    background: linear-gradient(135deg, rgba(14, 165, 233, 0.36), rgba(45, 212, 191, 0.28)) !important;
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.40), rgba(45, 212, 191, 0.30)) !important;
     color: #FFFFFF !important;
 }
+div[data-testid="stHorizontalBlock"]:has(.stDownloadButton) div[data-testid="stColumn"]:nth-child(2) .stDownloadButton > button,
 div[data-testid="stHorizontalBlock"]:has(.stDownloadButton) div[data-testid="column"]:nth-child(2) .stDownloadButton > button {
-    background: linear-gradient(135deg, rgba(129, 140, 248, 0.22), rgba(168, 85, 247, 0.16)) !important;
-    border: 1px solid rgba(129, 140, 248, 0.50) !important;
+    background: linear-gradient(135deg, rgba(129, 140, 248, 0.24), rgba(168, 85, 247, 0.18)) !important;
+    border: 1px solid rgba(129, 140, 248, 0.55) !important;
     color: #C7D2FE !important;
 }
+div[data-testid="stHorizontalBlock"]:has(.stDownloadButton) div[data-testid="stColumn"]:nth-child(2) .stDownloadButton > button:hover,
 div[data-testid="stHorizontalBlock"]:has(.stDownloadButton) div[data-testid="column"]:nth-child(2) .stDownloadButton > button:hover {
-    background: linear-gradient(135deg, rgba(129, 140, 248, 0.36), rgba(168, 85, 247, 0.28)) !important;
+    background: linear-gradient(135deg, rgba(129, 140, 248, 0.40), rgba(168, 85, 247, 0.30)) !important;
     color: #FFFFFF !important;
 }
+div[data-testid="stHorizontalBlock"]:has(.stDownloadButton) div[data-testid="stColumn"]:nth-child(3) .stDownloadButton > button,
 div[data-testid="stHorizontalBlock"]:has(.stDownloadButton) div[data-testid="column"]:nth-child(3) .stDownloadButton > button {
-    background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(20, 184, 166, 0.16)) !important;
-    border: 1px solid rgba(52, 211, 153, 0.50) !important;
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.24), rgba(20, 184, 166, 0.18)) !important;
+    border: 1px solid rgba(52, 211, 153, 0.55) !important;
     color: #6EE7B7 !important;
 }
+div[data-testid="stHorizontalBlock"]:has(.stDownloadButton) div[data-testid="stColumn"]:nth-child(3) .stDownloadButton > button:hover,
 div[data-testid="stHorizontalBlock"]:has(.stDownloadButton) div[data-testid="column"]:nth-child(3) .stDownloadButton > button:hover {
-    background: linear-gradient(135deg, rgba(16, 185, 129, 0.36), rgba(20, 184, 166, 0.28)) !important;
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.40), rgba(20, 184, 166, 0.30)) !important;
     color: #FFFFFF !important;
 }
 .stDownloadButton > button {
@@ -292,6 +298,7 @@ div[data-testid="stHorizontalBlock"]:has(.stDownloadButton) div[data-testid="col
     font-weight: 600;
     letter-spacing: 0.05em;
     text-transform: uppercase;
+    white-space: nowrap;
 }
 .sm-pill-cyan { color: #2DD4BF; background: rgba(45, 212, 191, 0.10); border: 1px solid rgba(45, 212, 191, 0.32); }
 .sm-pill-violet { color: #C7D2FE; background: rgba(129, 140, 248, 0.12); border: 1px solid rgba(129, 140, 248, 0.32); }
@@ -304,6 +311,11 @@ div[data-testid="stHorizontalBlock"]:has(.stDownloadButton) div[data-testid="col
     border: 1px solid var(--border-subtle);
     border-radius: 14px;
     padding: 16px 18px;
+    min-height: 112px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
 }
 .kpi-label {
     color: #94A3B8;
@@ -393,22 +405,27 @@ div[data-testid="stHorizontalBlock"]:has(.stDownloadButton) div[data-testid="col
 .sm-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.84rem;
+    font-size: 0.81rem;
+    table-layout: fixed;
 }
 .sm-table th {
     background: #141C2B;
     color: #94A3B8;
-    font-size: 0.72rem;
+    font-size: 0.70rem;
     text-transform: uppercase;
-    letter-spacing: 0.06em;
-    padding: 12px 14px;
+    letter-spacing: 0.05em;
+    padding: 10px 10px;
     text-align: left;
     border-bottom: 1px solid var(--border-subtle);
+    word-break: break-word;
 }
 .sm-table td {
-    padding: 11px 14px;
+    padding: 10px 10px;
     color: #E2E8F0;
     border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    vertical-align: top;
 }
 .sm-table tr:last-child td { border-bottom: none; }
 

@@ -85,15 +85,15 @@ def _render_studio_view(runtime_keys: dict[str, str]) -> None:
     }
 
     with st.form("submesh_studio_form"):
-        c_top1, c_top2, c_top3 = st.columns([1.6, 1.1, 1.1])
-        run_profile = c_top1.selectbox(
+        run_profile = st.selectbox(
             "Workflow Mode",
             options=mode_options,
             index=0 if has_live_ai else 2,
             format_func=lambda m: mode_labels[m],
         )
-        enable_arena = c_top2.checkbox("Compare 2 AIs Side-by-Side (Arena)", value=True)
-        enable_visuals = c_top3.checkbox("Generate Hero Visual (SN118)", value=has_visual_live or not has_live_ai)
+        c_chk1, c_chk2 = st.columns(2)
+        enable_arena = c_chk1.checkbox("Compare 2 AIs Side-by-Side (Arena)", value=True)
+        enable_visuals = c_chk2.checkbox("Generate Hero Visual (SN118)", value=has_visual_live or not has_live_ai)
 
         c1, c2, c3 = st.columns([1, 1.2, 1])
         business_name = c1.text_input("Product / Business Name", value="KavaFlow")

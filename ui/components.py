@@ -195,49 +195,39 @@ def render_animated_network_map(result: SubMeshRunResult) -> None:
         else f"Execution Graph — {result.request.execution_mode.upper()} Mode (Evidence: {result.evidence_status})"
     )
 
-    st.markdown(
-        f"""
-        <div class="sm-canvas">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
-            <span style="font-weight:600;color:#F8FAFC;">● {html.escape(caption)}</span>
-            <span style="font-size:0.78rem;color:#94A3B8;">
-              <span style="color:#25D9CE;">● Live</span> &nbsp;
-              <span style="color:#FBBF24;">● Fallback</span> &nbsp;
-              <span style="color:#FB7185;">● Error</span> &nbsp;
-              <span style="color:#94A3B8;">● Demo/Idle</span>
-            </span>
-          </div>
-          <svg viewBox="0 0 920 175" width="100%" height="175" xmlns="http://www.w3.org/2000/svg">
-            <path class="{e22_cls}" d="M 145 88 C 190 88, 195 88, 240 88" stroke="{c22}" stroke-width="2.6" fill="none"/>
-            <path class="{p_cls}" d="M 395 88 C 445 88, 445 48, 495 48" stroke="{cp}" stroke-width="2.8" fill="none"/>
-            <path class="{s_cls}" d="M 395 88 C 445 88, 445 130, 495 130" stroke="{cs}" stroke-width="2.4" fill="none"/>
-            <path class="{p_cls}" d="M 660 48 C 705 48, 705 88, 750 88" stroke="{cp}" stroke-width="2.4" fill="none"/>
-            <path class="{s_cls}" d="M 660 130 C 705 130, 705 88, 750 88" stroke="{cs}" stroke-width="2.4" fill="none"/>
-
-            <rect x="15" y="56" width="130" height="64" rx="12" fill="#172434" stroke="#25D9CE" stroke-width="1.5"/>
-            <text x="80" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">Decision Prompt</text>
-            <text x="80" y="103" fill="#94A3B8" font-size="11" text-anchor="middle">{html.escape(result.request.business_name[:16])}</text>
-
-            <rect x="240" y="56" width="155" height="64" rx="12" fill="#172434" stroke="{c22}" stroke-width="1.7"/>
-            <text x="317" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN22 · {html.escape(l22)}</text>
-            <text x="317" y="103" fill="{c22}" font-size="11" text-anchor="middle">DeSearch ({html.escape(lat22)})</text>
-
-            <rect x="495" y="16" width="165" height="62" rx="12" fill="#172434" stroke="{cp}" stroke-width="1.7"/>
-            <text x="577" y="42" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN{primary_netuid} · {html.escape(lp)}</text>
-            <text x="577" y="61" fill="{cp}" font-size="11" text-anchor="middle">Primary ({html.escape(latp)})</text>
-
-            <rect x="495" y="99" width="165" height="62" rx="12" fill="#172434" stroke="{cs}" stroke-width="1.5"/>
-            <text x="577" y="125" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN{fallback_netuid} · {html.escape(ls)}</text>
-            <text x="577" y="144" fill="{cs}" font-size="11" text-anchor="middle">Secondary ({html.escape(lats)})</text>
-
-            <rect x="750" y="56" width="155" height="64" rx="12" fill="#172434" stroke="{c18}" stroke-width="1.5"/>
-            <text x="827" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">{html.escape(vis_net)} · {html.escape(l18)}</text>
-            <text x="827" y="103" fill="{c18}" font-size="11" text-anchor="middle">Visual &amp; Brief ({html.escape(lat18)})</text>
-          </svg>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    svg_html = "\n".join(
+        [
+            '<div class="sm-canvas">',
+            '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">',
+            f'<span style="font-weight:600;color:#F8FAFC;">● {html.escape(caption)}</span>',
+            '<span style="font-size:0.78rem;color:#94A3B8;">',
+            '<span style="color:#2DD4BF;">● Live</span> &nbsp; <span style="color:#FBBF24;">● Fallback</span> &nbsp; <span style="color:#FB7185;">● Error</span> &nbsp; <span style="color:#94A3B8;">● Demo/Idle</span>',
+            '</span></div>',
+            '<svg viewBox="0 0 920 175" width="100%" height="175" xmlns="http://www.w3.org/2000/svg">',
+            f'<path class="{e22_cls}" d="M 145 88 C 190 88, 195 88, 240 88" stroke="{c22}" stroke-width="2.6" fill="none"/>',
+            f'<path class="{p_cls}" d="M 395 88 C 445 88, 445 48, 495 48" stroke="{cp}" stroke-width="2.8" fill="none"/>',
+            f'<path class="{s_cls}" d="M 395 88 C 445 88, 445 130, 495 130" stroke="{cs}" stroke-width="2.4" fill="none"/>',
+            f'<path class="{p_cls}" d="M 660 48 C 705 48, 705 88, 750 88" stroke="{cp}" stroke-width="2.4" fill="none"/>',
+            f'<path class="{s_cls}" d="M 660 130 C 705 130, 705 88, 750 88" stroke="{cs}" stroke-width="2.4" fill="none"/>',
+            '<rect x="15" y="56" width="130" height="64" rx="12" fill="#172434" stroke="#2DD4BF" stroke-width="1.5"/>',
+            '<text x="80" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">Decision Prompt</text>',
+            f'<text x="80" y="103" fill="#94A3B8" font-size="11" text-anchor="middle">{html.escape(result.request.business_name[:16])}</text>',
+            f'<rect x="240" y="56" width="155" height="64" rx="12" fill="#172434" stroke="{c22}" stroke-width="1.7"/>',
+            f'<text x="317" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN22 · {html.escape(l22)}</text>',
+            f'<text x="317" y="103" fill="{c22}" font-size="11" text-anchor="middle">DeSearch ({html.escape(lat22)})</text>',
+            f'<rect x="495" y="16" width="165" height="62" rx="12" fill="#172434" stroke="{cp}" stroke-width="1.7"/>',
+            f'<text x="577" y="42" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN{primary_netuid} · {html.escape(lp)}</text>',
+            f'<text x="577" y="61" fill="{cp}" font-size="11" text-anchor="middle">Primary ({html.escape(latp)})</text>',
+            f'<rect x="495" y="99" width="165" height="62" rx="12" fill="#172434" stroke="{cs}" stroke-width="1.5"/>',
+            f'<text x="577" y="125" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN{fallback_netuid} · {html.escape(ls)}</text>',
+            f'<text x="577" y="144" fill="{cs}" font-size="11" text-anchor="middle">Secondary ({html.escape(lats)})</text>',
+            f'<rect x="750" y="56" width="155" height="64" rx="12" fill="#172434" stroke="{c18}" stroke-width="1.5"/>',
+            f'<text x="827" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">{html.escape(vis_net)} · {html.escape(l18)}</text>',
+            f'<text x="827" y="103" fill="{c18}" font-size="11" text-anchor="middle">Visual &amp; Brief ({html.escape(lat18)})</text>',
+            '</svg></div>',
+        ]
     )
+    st.markdown(svg_html, unsafe_allow_html=True)
 
 
 def render_evidence_cards(signals: list[SearchSignal]) -> None:
@@ -352,19 +342,20 @@ def render_arena_visual_comparison(arena: ArenaComparison) -> None:
         r_col, b_col = st.columns([1, 1.5])
         with r_col:
             st.markdown(
-                f'<div class="sm-panel"><div style="font-weight:600;margin-bottom:6px;color:#F8FAFC;">'
-                f'Arena Radar — <span style="color:#25D9CE;">SN{arena.primary_netuid}</span> vs '
-                f'<span style="color:#9875F5;">SN{arena.secondary_netuid}</span></div>'
+                f'<div class="sm-panel" style="min-height:335px;">'
+                f'<div style="font-weight:600;margin-bottom:6px;color:#F8FAFC;">'
+                f'Arena Radar — <span style="color:#2DD4BF;">SN{arena.primary_netuid}</span> vs '
+                f'<span style="color:#818CF8;">SN{arena.secondary_netuid}</span></div>'
                 f'{_render_arena_radar_svg(arena)}</div>',
                 unsafe_allow_html=True,
             )
         with b_col:
             st.markdown(
-                f'<div class="sm-panel">'
+                f'<div class="sm-panel" style="min-height:335px;">'
                 f'<div style="font-weight:600;margin-bottom:10px;color:#F8FAFC;">'
                 f'Visual Criteria Breakdown — '
-                f'<span style="color:#25D9CE;">■ SN{arena.primary_netuid} ({p.total_score}/100)</span> &nbsp;'
-                f'<span style="color:#9875F5;">■ SN{arena.secondary_netuid} ({s.total_score}/100)</span>'
+                f'<span style="color:#2DD4BF;">■ SN{arena.primary_netuid} ({p.total_score}/100)</span> &nbsp;'
+                f'<span style="color:#818CF8;">■ SN{arena.secondary_netuid} ({s.total_score}/100)</span>'
                 f'</div>{"".join(bars_html)}</div>',
                 unsafe_allow_html=True,
             )
@@ -374,6 +365,7 @@ def render_arena_visual_comparison(arena: ArenaComparison) -> None:
         (c1, f"SN{arena.primary_netuid} · {arena.primary_subnet}", arena.primary_status, arena.primary_model, arena.primary_latency_ms, arena.primary_output, arena.primary_score),
         (c2, f"SN{arena.secondary_netuid} · {arena.secondary_subnet}", arena.secondary_status, arena.secondary_model, arena.secondary_latency_ms, arena.secondary_output, arena.secondary_score),
     ]:
+        clean_output = output.lstrip("#* ").strip()
         with col:
             score_line = f"{score.total_score}/100" if score else "Not scored (error)"
             st.markdown(
@@ -385,7 +377,7 @@ def render_arena_visual_comparison(arena: ArenaComparison) -> None:
                 f'{html.escape(model)} · {lat:.1f} ms · Score: {html.escape(score_line)}'
                 f'</div>'
                 f'{(f"<div style=color:#94A3B8;font-size:0.75rem;margin-bottom:8px;>{html.escape(score.rationale)}</div>" if score else "")}'
-                f'<div style="font-size:0.88rem;color:#E2E8F0;white-space:pre-wrap;">{html.escape(output)}</div>'
+                f'<div style="font-size:0.88rem;color:#E2E8F0;white-space:pre-wrap;">{html.escape(clean_output)}</div>'
                 f'</div>',
                 unsafe_allow_html=True,
             )
