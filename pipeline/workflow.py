@@ -191,7 +191,7 @@ def run_submesh_pipeline(
         # P0 Guard: in Live Mode, halt synthesis when live evidence is unavailable unless explicitly overridden
         if req.execution_mode == "live" and evidence_status == "unavailable" and not req.allow_evidence_free:
             errors.append(
-                "Synthesis halted: Live SN22 evidence is unavailable. Use 'Live AI & Arena' mode or enable 'Allow Evidence-Free Analysis'."
+                "Synthesis halted: Live SN22 evidence is unavailable (if SN22 returned 402 Payment Required, your DeSearch account has $0.00 credit). Use 'Live AI & Visuals (SN4 + SN118)', click Continue below, or enable 'Allow Evidence-Free Analysis'."
             )
             total_ms = round((time.perf_counter() - started) * 1000.0, 1)
             return SubMeshRunResult(

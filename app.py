@@ -130,14 +130,14 @@ def _render_studio_view(runtime_keys: dict[str, str]) -> None:
 
     active_preset = st.session_state.get("preset_active", SCENARIO_PRESETS["KavaFlow (Specialty Coffee Kit)"])
 
-    mode_options = ["live_full", "live_ai", "demo"]
+    mode_options = ["live_ai", "live_full", "demo"]
     mode_labels = {
-        "live_full": "Full Grounded Run (SN22 Web Search + Multi-AI)",
-        "live_ai": "Live AI & Visuals (SN4 + SN118 · No Web Search)",
+        "live_ai": "Live AI & Visuals (SN4 + SN118, No Paid Web Search) [Recommended]",
+        "live_full": "Full Grounded Run (Requires Funded SN22 DeSearch Credit + Multi-AI)",
         "demo": "Offline Demo Preview (No Keys Needed)",
     }
-    # Default to live_ai if inference keys exist without funded SN22; live_full if user prefers web search; demo if 0 keys
-    default_mode_idx = 1 if has_live_ai else (0 if has_sn22 else 2)
+    # Always put the reliable Live SN4+SN118 happy path first when inference keys exist; demo if 0 keys
+    default_mode_idx = 0 if has_live_ai else (1 if has_sn22 else 2)
 
     with st.form("submesh_studio_form"):
         run_profile = st.selectbox(
@@ -215,9 +215,12 @@ def _render_studio_view(runtime_keys: dict[str, str]) -> None:
         status_box = st.status("Running Bittensor AI Pipeline...", expanded=True)
         result = run_submesh_pipeline(req, runtime_keys=runtime_keys, progress_cb=status_box.write)
         st.session_state["last_result"] = result
-        st.session_state["last_banner"] = (
-            f"Completed in {result.total_latency_ms / 1000:.1f}s · {len(result.distinct_live_netuids)} Live Bittensor AI(s)"
-        )
+        if result.brief is not None:
+            st.session_state["last_banner"] = (
+                f"Completed in {result.total_latency_ms / 1000:.1f}s | {len(result.distinct_live_netuids)} Live Bittensor AI(s)"
+            )
+        else:
+            st.session_state["last_banner"] = ""
         st.rerun()
 
     if st.session_state.get("last_banner"):
@@ -225,13 +228,23 @@ def _render_studio_view(runtime_keys: dict[str, str]) -> None:
 
     result: SubMeshRunResult | None = st.session_state.get("last_result")
     if not result:
-        st.info("Click **Create Verified Action Plan ->** above or **Load Captured Live Run (SN4 + SN118)** to explore.")
+        st.info("Click **Create Verified Action Plan ->** above or **Load Live Showcase (SN4 + SN118)** to explore.")
         return
 
     render_animated_network_map(result)
 
     if result.errors:
         st.error("Live execution reported errors:\n- " + "\n- ".join(result.errors))
+        if result.brief is None and any("402" in e or "Synthesis halted" in e for e in result.errors):
+            if st.button("Continue Now with Live SN4 + SN118 Reasoning (Skip Unfunded SN22) ->", type="primary"):
+                fallback_req = result.request.model_copy(update={"skip_web_search": True, "allow_evidence_free": True})
+                with st.spinner("Running Live SN4 + SN118 Reasoning..."):
+                    recovered = run_submesh_pipeline(fallback_req, runtime_keys=runtime_keys)
+                st.session_state["last_result"] = recovered
+                st.session_state["last_banner"] = (
+                    f"Completed in {recovered.total_latency_ms / 1000:.1f}s | {len(recovered.distinct_live_netuids)} Live Bittensor AI(s)"
+                )
+                st.rerun()
 
     if result.evidence_status == "unavailable" and result.brief:
         st.info(
