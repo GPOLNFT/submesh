@@ -94,10 +94,20 @@ DEFAULT_TIMEOUT_SECONDS = 35.0
 
 
 def get_api_key(env_key: str, runtime_overrides: dict[str, str] | None = None) -> str:
-    """Resolve an API key from runtime UI overrides first, then environment variables."""
+    """Resolve an API key from runtime UI overrides, env vars, or Streamlit Cloud secrets."""
     if runtime_overrides and runtime_overrides.get(env_key):
         return runtime_overrides[env_key].strip()
-    return os.getenv(env_key, "").strip()
+    env_val = os.getenv(env_key, "").strip()
+    if env_val:
+        return env_val
+    try:
+        import streamlit as st
+
+        if env_key in st.secrets:
+            return str(st.secrets[env_key]).strip()
+    except Exception:
+        pass
+    return ""
 
 
 def configured_inference_keys(runtime_overrides: dict[str, str] | None = None) -> list[str]:
