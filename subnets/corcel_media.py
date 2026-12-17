@@ -8,7 +8,7 @@ import time
 from typing import Literal
 import httpx
 
-from config import SUBNET_REGISTRY
+from config import LEGACY_CORCEL_SPEC, SUBNET_REGISTRY
 from pipeline.schemas import SubnetTelemetry, VisualAsset
 
 
@@ -143,7 +143,7 @@ def generate_campaign_visual(
             )
 
     # Legacy Corcel path (if explicitly provided without HeyDitto key)
-    spec = SUBNET_REGISTRY["corcel"]
+    spec = LEGACY_CORCEL_SPEC
     chosen_model = (model or spec.default_model).strip()
     if not api_key:
         return (

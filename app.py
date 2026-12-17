@@ -5,10 +5,16 @@ from __future__ import annotations
 import base64
 import html
 import importlib.util
+from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from config import INFERENCE_SUBNET_KEYS, SUBNET_REGISTRY, get_api_key
+from config import (
+    INFERENCE_SUBNET_KEYS,
+    SUBNET_REGISTRY,
+    configured_inference_keys,
+    get_api_key,
+)
 from pipeline.report import render_html_report, render_markdown_report, render_pdf_report
 from pipeline.schemas import CampaignRequest, SubMeshRunResult
 from pipeline.workflow import run_submesh_pipeline
@@ -38,91 +44,144 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
+SHOWCASE_PATH = Path(__file__).resolve().parent / "data" / "showcase_run.json"
+
+SCENARIO_PRESETS: dict[str, dict[str, str]] = {
+    "KavaFlow (Specialty Coffee Kit)": {
+        "business": "KavaFlow",
+        "audience": "Remote software engineers & indie founders",
+        "budget": "Seed launch · $2,500/mo",
+        "prompt": (
+            "We are launching a specialty coffee & focus desk subscription for remote builders. "
+            "Identify competitor gaps, strong positioning, launch posts, and a clear 7-day action plan."
+        ),
+    },
+    "PulseDesk AI (B2B SaaS Support)": {
+        "business": "PulseDesk AI",
+        "audience": "SaaS support leads & engineering managers",
+        "budget": "Seed launch · $4,000/mo",
+        "prompt": (
+            "B2B customer support triage assistant for SaaS teams using live ticket routing. "
+            "Identify positioning, competitor gaps, launch posts, and a 7-day execution plan."
+        ),
+    },
+}
+
 
 def _runtime_keys() -> dict[str, str]:
     """Read session-scoped API key overrides stored in Streamlit session_state."""
     return dict(st.session_state.get("runtime_keys", {}))
 
 
+def _load_showcase_run() -> None:
+    """Load the captured live SN4+SN118 JSON fixture for instant inspection."""
+    if not SHOWCASE_PATH.exists():
+        st.error("Showcase fixture not found.")
+        return
+    result = SubMeshRunResult.model_validate_json(SHOWCASE_PATH.read_text(encoding="utf-8"))
+    st.session_state["last_result"] = result
+    st.session_state["last_banner"] = (
+        "Loaded captured live SN4 + SN118 run (PulseDesk AI). Inspect Arena, Ledger, or download the brief."
+    )
+    st.rerun()
+
+
 def _run_quick_sample(runtime_keys: dict[str, str]) -> None:
-    """Run an instant 1-click workflow using the best available mode so no page is a dead end."""
-    has_live_ai = bool(get_api_key("SYBIL_API_KEY", runtime_keys) or get_api_key("HEYDITTO_API_KEY", runtime_keys))
+    """Run a 1-click sample using the best available mode so no page is a dead end."""
+    active_inf = configured_inference_keys(runtime_keys)
+    has_live_ai = bool(active_inf)
     req = CampaignRequest(
         business_name="KavaFlow",
-        prompt=(
-            "Launch a specialty coffee & focus desk subscription for remote software engineers. "
-            "Identify market positioning, competitor gaps, launch hooks, and a 7-day execution plan."
-        ),
+        prompt=SCENARIO_PRESETS["KavaFlow (Specialty Coffee Kit)"]["prompt"],
         target_audience="Remote engineers & indie founders",
         budget_note="Seed launch · $2,500/mo",
         execution_mode="live" if has_live_ai else "demo",
         skip_web_search=has_live_ai,
         allow_evidence_free=has_live_ai,
-        primary_llm_subnet="sybil" if get_api_key("SYBIL_API_KEY", runtime_keys) else "heyditto",
-        enable_arena=True,
+        primary_llm_subnet=active_inf[0] if active_inf else "sybil",  # type: ignore[arg-type]
+        enable_arena=(len(active_inf) >= 2) or not has_live_ai,
         enable_visuals=bool(get_api_key("HEYDITTO_API_KEY", runtime_keys)) or not has_live_ai,
         timeout_seconds=40.0,
     )
     with st.spinner("Running SubMesh workflow..."):
-        st.session_state["last_result"] = run_submesh_pipeline(req, runtime_keys=runtime_keys)
+        result = run_submesh_pipeline(req, runtime_keys=runtime_keys)
+    st.session_state["last_result"] = result
+    st.session_state["last_banner"] = (
+        f"Completed in {result.total_latency_ms / 1000:.1f}s · {len(result.distinct_live_netuids)} Live AI(s)"
+    )
     st.rerun()
 
 
 def _render_studio_view(runtime_keys: dict[str, str]) -> None:
     """Primary human-first Intelligence Studio view."""
-    has_live_ai = bool(get_api_key("SYBIL_API_KEY", runtime_keys) or get_api_key("HEYDITTO_API_KEY", runtime_keys))
+    active_inf = configured_inference_keys(runtime_keys)
+    has_live_ai = bool(active_inf)
+    has_sn22 = bool(get_api_key("DESEARCH_API_KEY", runtime_keys))
     has_visual_live = bool(get_api_key("HEYDITTO_API_KEY", runtime_keys))
 
-    mode_options = [
-        "live_ai",     # Live SN4 + SN118 + Visuals (ready immediately, zero 402 errors)
-        "live_full",   # Full Web Search (SN22) + AI + Visuals (requires funded SN22)
-        "demo",        # Offline Demo Preview
-    ]
+    # Quick-fill preset + Showcase fixture row
+    p_col1, p_col2, p_col3 = st.columns([1.25, 1.15, 1.35])
+    preset_choice = p_col1.selectbox("Sample Scenario", options=list(SCENARIO_PRESETS.keys()), label_visibility="collapsed")
+    if p_col2.button("Load Scenario into Form", use_container_width=True):
+        st.session_state["preset_active"] = SCENARIO_PRESETS[preset_choice]
+        st.rerun()
+    if p_col3.button("Load Live Showcase (SN4 + SN118)", use_container_width=True):
+        _load_showcase_run()
+
+    active_preset = st.session_state.get("preset_active", SCENARIO_PRESETS["KavaFlow (Specialty Coffee Kit)"])
+
+    mode_options = ["live_full", "live_ai", "demo"]
     mode_labels = {
-        "live_ai": "Live Multi-AI & Visuals (SN4 + SN118 · Ready)",
-        "live_full": "Full Web Search + AI (Requires funded SN22)",
+        "live_full": "Full Grounded Run (SN22 Web Search + Multi-AI)",
+        "live_ai": "Live AI & Visuals (SN4 + SN118 · No Web Search)",
         "demo": "Offline Demo Preview (No Keys Needed)",
     }
+    # Default to live_ai if inference keys exist without funded SN22; live_full if user prefers web search; demo if 0 keys
+    default_mode_idx = 1 if has_live_ai else (0 if has_sn22 else 2)
 
     with st.form("submesh_studio_form"):
         run_profile = st.selectbox(
             "Workflow Mode",
             options=mode_options,
-            index=0 if has_live_ai else 2,
+            index=default_mode_idx,
             format_func=lambda m: mode_labels[m],
         )
         c_chk1, c_chk2 = st.columns(2)
-        enable_arena = c_chk1.checkbox("Compare 2 AIs Side-by-Side (Arena)", value=True)
-        enable_visuals = c_chk2.checkbox("Generate Hero Visual (SN118)", value=has_visual_live or not has_live_ai)
+        enable_arena = c_chk1.checkbox(
+            "Compare 2 AIs Side-by-Side (Arena)",
+            value=(len(active_inf) >= 2) or not has_live_ai,
+        )
+        enable_visuals = c_chk2.checkbox(
+            "Generate Hero Visual (SN118)",
+            value=has_visual_live or not has_live_ai,
+        )
 
         c1, c2, c3 = st.columns([1, 1.2, 1])
-        business_name = c1.text_input("Product / Business Name", value="KavaFlow")
-        target_audience = c2.text_input("Target Customers", value="Remote software engineers & indie founders")
-        budget_note = c3.text_input("Stage / Budget", value="Seed launch · $2,500/mo")
+        business_name = c1.text_input("Product / Business Name", value=active_preset["business"])
+        target_audience = c2.text_input("Target Customers", value=active_preset["audience"])
+        budget_note = c3.text_input("Stage / Budget", value=active_preset["budget"])
 
         prompt = st.text_area(
             "What decision or launch challenge do you want solved?",
-            value=(
-                "We are launching a specialty coffee & focus desk subscription for remote builders. "
-                "Identify competitor gaps, strong positioning, launch posts, and a clear 7-day action plan."
-            ),
+            value=active_preset["prompt"],
             height=92,
         )
 
         with st.expander("Advanced Routing & Evidence Settings", expanded=False):
             a1, a2 = st.columns(2)
+            default_pri = active_inf[0] if active_inf else INFERENCE_SUBNET_KEYS[0]
             primary_subnet = a1.selectbox(
                 "Primary Reasoning AI",
                 options=list(INFERENCE_SUBNET_KEYS),
-                index=0 if get_api_key("SYBIL_API_KEY", runtime_keys) or not get_api_key("CHUTES_API_KEY", runtime_keys) else 1,
+                index=list(INFERENCE_SUBNET_KEYS).index(default_pri),
                 format_func=lambda k: f"SN{SUBNET_REGISTRY[k].netuid} · {SUBNET_REGISTRY[k].name}",
             )
             timeout_seconds = a2.slider("Max Wait Per AI (seconds)", min_value=15, max_value=90, value=40)
             st.markdown(
                 '<div class="allow-guard-box">'
-                '<div class="allow-guard-title">Evidence Guard Override (Full Web Mode Only)</div>'
+                '<div class="allow-guard-title">Evidence Guard Override (Full Grounded Mode)</div>'
                 '<div style="font-size:0.8rem;color:#CBD5E1;margin-bottom:4px;">'
-                "If Full Web Search (SN22) fails, synthesis halts by default. Check below only to continue without web proof:"
+                "If SN22 web search fails, synthesis stops by default. Tick below only to continue without live sources:"
                 "</div></div>",
                 unsafe_allow_html=True,
             )
@@ -156,27 +215,28 @@ def _render_studio_view(runtime_keys: dict[str, str]) -> None:
         status_box = st.status("Running Bittensor AI Pipeline...", expanded=True)
         result = run_submesh_pipeline(req, runtime_keys=runtime_keys, progress_cb=status_box.write)
         st.session_state["last_result"] = result
-        status_state = "error" if (result.errors and not result.brief) else "complete"
-        status_box.update(
-            label=f"Done in {result.total_latency_ms / 1000:.1f}s · {len(result.distinct_live_netuids)} Live Bittensor AI(s)",
-            state=status_state,
+        st.session_state["last_banner"] = (
+            f"Completed in {result.total_latency_ms / 1000:.1f}s · {len(result.distinct_live_netuids)} Live Bittensor AI(s)"
         )
         st.rerun()
 
+    if st.session_state.get("last_banner"):
+        st.success(st.session_state["last_banner"])
+
     result: SubMeshRunResult | None = st.session_state.get("last_result")
     if not result:
-        st.info("Click **Create Verified Action Plan ->** above to run the workflow and generate your downloadable brief.")
+        st.info("Click **Create Verified Action Plan ->** above or **Load Captured Live Run (SN4 + SN118)** to explore.")
         return
 
     render_animated_network_map(result)
 
     if result.errors:
-        st.error("Some live steps reported errors (never masked with fake data):\n- " + "\n- ".join(result.errors))
+        st.error("Live execution reported errors:\n- " + "\n- ".join(result.errors))
 
     if result.evidence_status == "unavailable" and result.brief:
         st.info(
-            "Generated with **Live AI Reasoning** (no live web search attached for this run). "
-            "Exported PDF/HTML/Markdown clearly marks source status."
+            "Generated via **Live AI Reasoning** without live SN22 web search attached. "
+            "Exported PDF, HTML, and Markdown files note this status clearly."
         )
 
     if result.brief:
@@ -192,6 +252,10 @@ def _render_studio_view(runtime_keys: dict[str, str]) -> None:
 
         col_l, col_r = st.columns(2)
         with col_l:
+            if b.target_personas:
+                st.markdown("#### Target Personas")
+                for p in b.target_personas:
+                    st.markdown(f"- {p}")
             st.markdown("#### Market Opportunities")
             for item in b.market_opportunities:
                 st.markdown(f"- {item}")
@@ -225,13 +289,20 @@ def _render_studio_view(runtime_keys: dict[str, str]) -> None:
 
 def _render_arena_view(result: SubMeshRunResult | None, runtime_keys: dict[str, str]) -> None:
     if not result or not result.arena:
-        st.info("No Arena comparison yet. Run a workflow or launch a 1-click sample below.")
-        if st.button("Run 1-Click Sample Comparison", type="primary"):
+        active_inf = configured_inference_keys(runtime_keys)
+        if result and result.request.execution_mode == "live" and len(active_inf) < 2:
+            st.info("Arena requires at least 2 configured inference subnet keys in Live Mode. Add another key in Settings & Keys or load the captured SN4+SN118 showcase.")
+        else:
+            st.info("No Arena comparison yet. Run a workflow or load a sample below.")
+        c1, c2 = st.columns(2)
+        if c1.button("Run 1-Click Sample Comparison", type="primary", use_container_width=True):
             _run_quick_sample(runtime_keys)
+        if c2.button("Load Captured Live Run (SN4 + SN118)", use_container_width=True):
+            _load_showcase_run()
         return
     st.caption(
-        "Rule-based heuristic comparison across 5 weighted criteria (Evidence 30 · Problem 25 · Action 20 · Audience 15 · Originality 10). "
-        "Scores guide your choice and do not guarantee real-world market outcomes."
+        "Heuristic Rubric Comparison across 5 weighted criteria (Evidence 30 · Problem 25 · Action 20 · Audience 15 · Originality 10). "
+        "Scores guide comparison and do not guarantee real-world outcomes."
     )
     render_arena_visual_comparison(result.arena)
 
@@ -243,16 +314,19 @@ def _render_evidence_view(result: SubMeshRunResult | None, runtime_keys: dict[st
             _run_quick_sample(runtime_keys)
         return
     if result.request.skip_web_search and not result.signals:
-        st.info("Web search was skipped in **Live Multi-AI & Visuals** mode. Switch to **Full Web Search + AI** (with funded SN22) or **Offline Demo Preview** to see web/X/Reddit source cards.")
+        st.info("Web search was skipped in **Live AI & Visuals** mode. Switch to **Full Grounded Run** (with funded SN22) or **Offline Demo Preview** to view web/X/Reddit source cards.")
         return
     render_evidence_cards(result.signals)
 
 
 def _render_ledger_view(result: SubMeshRunResult | None, runtime_keys: dict[str, str]) -> None:
     if not result:
-        st.info("No audit records yet. Launch a 1-click sample below to populate the ledger.")
-        if st.button("Run 1-Click Sample Preview", type="primary"):
+        st.info("No audit records yet. Launch a 1-click sample or load the captured SN4+SN118 run.")
+        c1, c2 = st.columns(2)
+        if c1.button("Run 1-Click Sample Preview", type="primary", use_container_width=True):
             _run_quick_sample(runtime_keys)
+        if c2.button("Load Captured Live Run (SN4 + SN118)", use_container_width=True):
+            _load_showcase_run()
         return
     st.subheader("Response Speed by Bittensor AI")
     tel_df = pd.DataFrame([{"Subnet": f"SN{t.netuid}", "Latency (ms)": t.latency_ms} for t in result.telemetry])
@@ -262,12 +336,12 @@ def _render_ledger_view(result: SubMeshRunResult | None, runtime_keys: dict[str,
 
 
 def _render_network_view(runtime_keys: dict[str, str], health_map: dict[str, SubnetHealthStatus]) -> None:
-    st.subheader("1. Endpoint Reachability & Live AI Test")
-    st.caption("Every button below performs a real live check against Bittensor networks.")
+    st.subheader("1. Parallel Reachability & Balance Check")
+    st.caption("Checks endpoints and balances in parallel (uses zero-cost GET /desearch/balance for SN22).")
 
     b1, b2 = st.columns(2)
-    if b1.button("Run Reachability Ping", type="primary", use_container_width=True):
-        with st.spinner("Checking subnet endpoints..."):
+    if b1.button("Run Reachability & Balance Ping", type="primary", use_container_width=True):
+        with st.spinner("Checking all Bittensor endpoints in parallel..."):
             statuses = check_all_subnets_health(runtime_keys)
         st.session_state["health_map"] = {s.key: s for s in statuses}
         st.rerun()
@@ -317,14 +391,14 @@ def _render_network_view(runtime_keys: dict[str, str], health_map: dict[str, Sub
             )
         st.markdown(
             '<div class="sm-table-wrap"><table class="sm-table">'
-            "<thead><tr><th>Service</th><th>Reachability</th><th>Check Type</th><th>Latency</th><th>HTTP</th><th>Checked At</th><th>Detail</th></tr></thead>"
+            "<thead><tr><th>Service</th><th>Status</th><th>Check Type</th><th>Latency</th><th>HTTP</th><th>Checked At</th><th>Detail</th></tr></thead>"
             f'<tbody>{"".join(rows_html)}</tbody></table></div>',
             unsafe_allow_html=True,
         )
 
     st.markdown("---")
-    st.subheader("2. Live Bittensor Blockchain & Gamma Discovery")
-    st.caption("Queries public Bittensor Finney mainnet RPC, live Subnet 64 models, and Taostats Gamma services.")
+    st.subheader("2. On-Chain Finney RPC & Taostats Gamma Analytics")
+    st.caption("Fetches live Bittensor Finney blocks, SN64 model pricing catalog, Gamma spend analytics, and published service URLs.")
 
     has_bt_sdk = importlib.util.find_spec("bittensor") is not None
     c1, c2 = st.columns(2)
@@ -337,7 +411,7 @@ def _render_network_view(runtime_keys: dict[str, str], health_map: dict[str, Sub
         st.session_state["chutes_catalog"] = ch_rows
         st.session_state["chutes_msg"] = f"{ch_msg} ({ch_ms:.0f} ms)"
 
-    if c2.button("Query Taostats Gamma Services", use_container_width=True):
+    if c2.button("Query Taostats Gamma Analytics & Service URLs", use_container_width=True):
         tao_key = get_api_key("TAOSTATS_API_KEY", runtime_keys)
         rows, msg, elapsed = fetch_gamma_services_via_taostats(tao_key)
         st.session_state["gamma_msg"] = f"{msg} ({elapsed:.0f} ms)" if elapsed else msg
@@ -370,7 +444,7 @@ def _render_network_view(runtime_keys: dict[str, str], health_map: dict[str, Sub
 
 def _render_settings_view(runtime_keys: dict[str, str]) -> None:
     st.subheader("Active Live Services (Ready Now)")
-    st.caption("Keys entered here stay strictly in browser session memory. Local `.env` values are already loaded automatically.")
+    st.caption("Keys entered here stay strictly in browser session memory. Local `.env` values are loaded automatically.")
 
     with st.form("settings_keys_form"):
         updated: dict[str, str] = {}
@@ -445,24 +519,23 @@ def _render_how_to_use_view() -> None:
         '<div class="guide-card"><span class="guide-step">STEP 01 · PICK YOUR QUESTION</span>'
         '<h4 style="margin:4px 0 8px 0;">Describe Your Business Challenge</h4>'
         '<p style="color:#CBD5E1;font-size:0.86rem;line-height:1.6;">'
-        'In <strong>Intelligence Studio</strong>, enter your product name, target customers, and challenge. '
-        'Choose <strong>Live Multi-AI &amp; Visuals</strong> (ready immediately via Bittensor SN4 + SN118) or '
-        '<strong>Offline Demo Preview</strong> if testing without keys.</p></div>'
+        'In <strong>Intelligence Studio</strong>, pick a sample preset or enter your product, target customers, and goal. '
+        'Choose <strong>Live AI &amp; Visuals</strong> (ready via SN4 + SN118) or load the captured live run anytime.</p></div>'
         '<div class="guide-card"><span class="guide-step">STEP 02 · COMPARE INDEPENDENT AIs</span>'
         '<h4 style="margin:4px 0 8px 0;">Inspect the AI Arena</h4>'
         '<p style="color:#CBD5E1;font-size:0.86rem;line-height:1.6;">'
-        'SubMesh runs two independent Bittensor AIs side-by-side (e.g. SN4 Sybil vs SN118 HeyDitto) and displays a '
-        '<strong>5-axis Radar Chart</strong> so you see how both strategies compare before acting.</p></div>'
+        'SubMesh runs two independent Bittensor AIs side-by-side (when 2+ keys are configured) and plots a '
+        '<strong>5-axis Heuristic Radar Chart</strong> so you can compare strategies clearly.</p></div>'
         '<div class="guide-card"><span class="guide-step">STEP 03 · AUDIT PROOF &amp; COST</span>'
-        '<h4 style="margin:4px 0 8px 0;">Verify Nothing Was Faked</h4>'
+        '<h4 style="margin:4px 0 8px 0;">Verify Telemetry &amp; Costs</h4>'
         '<p style="color:#CBD5E1;font-size:0.86rem;line-height:1.6;">'
-        'Open <strong>Evidence Library</strong> for source links and <strong>Execution Ledger</strong> to verify '
-        'exact AI speeds, backup switches, and real 3-way cost accounting (<em>Actual / Estimated / Unknown</em>).</p></div>'
+        'Open <strong>Evidence Library</strong> for source links and <strong>Execution Ledger</strong> to inspect '
+        'response speeds, backup failovers, and 3-way cost accounting (<em>Actual / Estimated / Unknown</em>).</p></div>'
         '<div class="guide-card"><span class="guide-step">STEP 04 · SHARE THE BRIEF</span>'
         '<h4 style="margin:4px 0 8px 0;">Download PDF, HTML or Markdown</h4>'
         '<p style="color:#CBD5E1;font-size:0.86rem;line-height:1.6;">'
         'Use the colored <strong>⬇ PDF / HTML / Markdown</strong> bar at the top of any screen to download a '
-        'clean, shareable action plan with the full Bittensor audit trail attached.</p></div>'
+        'complete action plan with personas, Arena scores, and Bittensor audit logs.</p></div>'
         '</div>',
         unsafe_allow_html=True,
     )
@@ -473,7 +546,7 @@ def _render_how_to_use_view() -> None:
         f'{status_pill("live")} &nbsp; Real live AI call succeeded &nbsp;&nbsp; '
         f'{status_pill("fallback_live")} &nbsp; Primary failed, backup AI took over &nbsp;&nbsp; '
         f'{status_pill("simulated")} &nbsp; Offline Demo Preview &nbsp;&nbsp; '
-        f'{status_pill("error")} &nbsp; Live API failed (never hidden)'
+        f'{status_pill("error")} &nbsp; Live API failed'
         '</div>',
         unsafe_allow_html=True,
     )
@@ -486,14 +559,15 @@ def main() -> None:
     health_map: dict[str, SubnetHealthStatus] = st.session_state.get("health_map", {})
     result: SubMeshRunResult | None = st.session_state.get("last_result")
 
-    any_live = any(bool(get_api_key(s.env_key, runtime_keys)) for s in SUBNET_REGISTRY.values())
+    configured_all = [k for k in SUBNET_REGISTRY if get_api_key(SUBNET_REGISTRY[k].env_key, runtime_keys)]
+    any_live = len(configured_all) > 0
     mode_lbl = "LIVE READY" if any_live else "DEMO PREVIEW"
     page = render_sidebar_brand(mode_lbl, runtime_keys, health_map)
 
     page_meta = {
         "Intelligence Studio": (
-            "SubMesh — One Question. Verified Action Plan.",
-            "Ask one business question: SubMesh gathers live proof, compares independent Bittensor AIs side-by-side, and delivers an exportable plan you can trust.",
+            "SubMesh: One Question. Verified Action Plan.",
+            "Ask one business question: SubMesh gathers live proof, compares independent Bittensor AIs side-by-side, and delivers an exportable plan.",
         ),
         "Subnet Arena": (
             "AI Comparison Arena",
@@ -501,15 +575,15 @@ def main() -> None:
         ),
         "Evidence Library": (
             "Verified Source Proof",
-            "Every real web, X, and Reddit source found for your brief—with dates and clickable links.",
+            "Every real web, X, and Reddit source found for your brief, with dates and clickable links.",
         ),
         "Execution Ledger": (
             "Full Audit & Cost Trail",
-            "Every AI step, response speed, backup switch, and exact cost recorded transparently.",
+            "Every AI step, response speed, backup switch, and cost recorded transparently.",
         ),
         "Network & Health": (
             "Live Bittensor Network Status",
-            "Verify real connection reachability across Bittensor networks and inspect active on-chain services.",
+            "Verify real connection reachability, SN22 balance, live Finney blocks, and on-chain Gamma activity.",
         ),
         "Settings & Keys": (
             "API Keys & Configuration",
@@ -521,7 +595,7 @@ def main() -> None:
         ),
     }
     title, sub = page_meta[page]
-    render_top_header(title, sub, result)
+    render_top_header(title, sub, result, configured_count=len(configured_all))
     _render_export_bar(result)
 
     if page == "Intelligence Studio":

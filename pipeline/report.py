@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import html
 from pathlib import Path
 from fpdf import FPDF
@@ -11,6 +12,8 @@ from pipeline.schemas import SubMeshRunResult
 _UNICODE_FONT_CANDIDATES: list[tuple[str, str | None]] = [
     (r"C:\Windows\Fonts\segoeui.ttf", r"C:\Windows\Fonts\segoeuib.ttf"),
     (r"C:\Windows\Fonts\arial.ttf", r"C:\Windows\Fonts\arialbd.ttf"),
+    ("/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/Supplemental/Arial Bold.ttf"),
+    ("/Library/Fonts/Arial.ttf", "/Library/Fonts/Arial Bold.ttf"),
     ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
     ("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"),
 ]
@@ -57,15 +60,23 @@ def _pdf_safe(text: str, *, unicode_font_active: bool) -> str:
     return translated.encode("latin-1", "replace").decode("latin-1")
 
 
+def _export_timestamp(result: SubMeshRunResult) -> str:
+    if result.telemetry:
+        return result.telemetry[-1].timestamp
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+
 def render_markdown_report(result: SubMeshRunResult) -> str:
-    """Render a portable Markdown Evidence-to-Action report with telemetry & cost provenance."""
+    """Render a complete portable Markdown brief with personas, Arena, and telemetry."""
     req = result.request
     b = result.brief
-    live_str = ", ".join(f"SN{n}" for n in result.distinct_live_netuids) or "None (Demo/Error)"
+    live_str = ", ".join(f"SN{n}" for n in result.distinct_live_netuids) or "None (Demo/Skipped)"
+    gen_at = _export_timestamp(result)
 
     lines: list[str] = [
-        f"# SubMesh Evidence-to-Action Brief — {req.business_name}",
+        f"# SubMesh Action Brief: {req.business_name}",
         "",
+        f"- **Generated At:** {gen_at}",
         f"- **Execution Mode:** {req.execution_mode.upper()}",
         f"- **Evidence Status:** {result.evidence_status.upper()}",
         f"- **Target Audience:** {req.target_audience}",
@@ -79,8 +90,8 @@ def render_markdown_report(result: SubMeshRunResult) -> str:
     if result.evidence_status == "unavailable" and b is not None:
         lines.extend(
             [
-                "> **WARNING — UNGROUNDED BRIEF:** Live SN22 evidence was unavailable for this run. "
-                "Claims below were generated without verified market sources.",
+                "> **WARNING (UNGROUNDED BRIEF):** Live SN22 web search was not used or was unavailable for this run. "
+                "Verify claims below before acting.",
                 "",
             ]
         )
@@ -96,6 +107,9 @@ def render_markdown_report(result: SubMeshRunResult) -> str:
                 "",
                 "## Positioning Statement",
                 f"> {b.positioning_statement}",
+                "",
+                "## Target Personas",
+                *[f"- {p}" for p in b.target_personas],
                 "",
                 "## Market Opportunities",
                 *[f"- {item}" for item in b.market_opportunities],
@@ -125,31 +139,36 @@ def render_markdown_report(result: SubMeshRunResult) -> str:
             [
                 "## Subnet Arena Comparison",
                 f"- **Recommended Winner (Heuristic Score):** {a.recommended_winner or 'N/A'}",
-                f"- **SN{a.primary_netuid} ({a.primary_subnet}):** {p_pts} · {a.primary_latency_ms:.0f} ms · `{a.primary_status}`",
-                f"- **SN{a.secondary_netuid} ({a.secondary_subnet}):** {s_pts} · {a.secondary_latency_ms:.0f} ms · `{a.secondary_status}`",
+                f"- **SN{a.primary_netuid} ({a.primary_subnet}):** {p_pts} | {a.primary_latency_ms:.0f} ms | `{a.primary_status}`",
+                "",
+                a.primary_output,
+                "",
+                f"- **SN{a.secondary_netuid} ({a.secondary_subnet}):** {s_pts} | {a.secondary_latency_ms:.0f} ms | `{a.secondary_status}`",
+                "",
+                a.secondary_output,
                 "",
             ]
         )
 
-    lines.append("## Live Market Evidence (SN22 — DeSearch)")
+    lines.append("## Live Market Evidence (SN22)")
     if result.signals:
         for sig in result.signals:
             meta = " | ".join(part for part in [sig.url, sig.published_at] if part)
             meta_str = f" ({meta})" if meta else ""
             lines.append(f"- **[{sig.source.upper()}] {sig.title}**{meta_str}: {sig.snippet}")
     else:
-        lines.append("- No signals retrieved.")
+        lines.append("- No live web signals attached.")
 
     lines.extend(
         [
             "",
             "## Bittensor Execution Telemetry Ledger",
-            "| Step | Subnet | Netuid | Model / Endpoint | Latency (ms) | Cost ($) | Path | Status |",
+            "| Step | Subnet | Netuid | Model / Endpoint | Latency (ms) | Cost | Path | Status |",
             "| --- | --- | --- | --- | ---: | ---: | --- | --- |",
         ]
     )
     for t in result.telemetry:
-        cost_str = f"${t.cost_usd:.4f}" if t.cost_usd is not None else "-"
+        cost_str = f"${t.cost_usd:.4f} ({t.cost_status})" if t.cost_usd is not None else t.cost_status
         lines.append(
             f"| {t.step_name} | {t.subnet_name} | SN{t.netuid} | `{t.model_or_endpoint}` | "
             f"{t.latency_ms:.1f} | {cost_str} | {t.routing_path} | {t.status} |"
@@ -159,10 +178,11 @@ def render_markdown_report(result: SubMeshRunResult) -> str:
 
 
 def render_html_report(result: SubMeshRunResult) -> str:
-    """Render a standalone, print-friendly HTML Evidence-to-Action brief."""
+    """Render a standalone, print-friendly HTML brief with full Arena, personas, and telemetry."""
     esc = html.escape
     req = result.request
     b = result.brief
+    gen_at = _export_timestamp(result)
 
     def _li(items: list[str]) -> str:
         return "".join(f"<li>{esc(item)}</li>" for item in items)
@@ -174,7 +194,7 @@ def render_html_report(result: SubMeshRunResult) -> str:
         f"<td><strong>SN{t.netuid}</strong></td>"
         f"<td><code>{esc(t.model_or_endpoint)}</code></td>"
         f"<td>{t.latency_ms:.1f} ms</td>"
-        f"<td>{('$' + f'{t.cost_usd:.4f}') if t.cost_usd is not None else '-'}</td>"
+        f"<td>{esc(('$' + f'{t.cost_usd:.4f} ({t.cost_status})') if t.cost_usd is not None else t.cost_status)}</td>"
         f"<td>{esc(t.routing_path)}</td>"
         f"<td>{esc(t.status)}</td>"
         "</tr>"
@@ -196,11 +216,14 @@ def render_html_report(result: SubMeshRunResult) -> str:
 
     brief_html = ""
     if b:
+        cited_html = f"<h2>Cited Evidence URLs</h2><ul>{_li(b.cited_urls)}</ul>" if b.cited_urls else ""
+        personas_html = f"<h2>Target Personas</h2><ul>{_li(b.target_personas)}</ul>" if b.target_personas else ""
         brief_html = f"""
         <h2>Executive Summary</h2>
         <p>{esc(b.executive_summary)}</p>
         <h2>Positioning Statement</h2>
         <blockquote>{esc(b.positioning_statement)}</blockquote>
+        {personas_html}
         <h2>Market Opportunities</h2>
         <ul>{_li(b.market_opportunities)}</ul>
         <h2>Competitor Gaps</h2>
@@ -211,16 +234,29 @@ def render_html_report(result: SubMeshRunResult) -> str:
         <ul>{_li(b.ad_angles)}</ul>
         <h2>7-Day Execution Plan</h2>
         <ul>{_li(b.seven_day_plan)}</ul>
+        {cited_html}
         """
 
-    errors_html = (
-        f"<h2>Execution Errors</h2><ul>{_li(result.errors)}</ul>" if result.errors else ""
-    )
+    arena_html = ""
+    if result.arena:
+        a = result.arena
+        p_pts = f"{a.primary_score.total_score}/100" if a.primary_score else "N/A"
+        s_pts = f"{a.secondary_score.total_score}/100" if a.secondary_score else "N/A"
+        arena_html = f"""
+        <h2>Subnet Arena Comparison</h2>
+        <p><strong>Recommended Winner (Heuristic):</strong> {esc(a.recommended_winner or 'N/A')}</p>
+        <p><strong>SN{a.primary_netuid} ({esc(a.primary_subnet)})</strong> [{esc(p_pts)} | {a.primary_latency_ms:.0f} ms]</p>
+        <pre style="white-space:pre-wrap;background:#f8fafc;padding:12px;border-radius:6px;border:1px solid #e2e8f0;">{esc(a.primary_output)}</pre>
+        <p><strong>SN{a.secondary_netuid} ({esc(a.secondary_subnet)})</strong> [{esc(s_pts)} | {a.secondary_latency_ms:.0f} ms]</p>
+        <pre style="white-space:pre-wrap;background:#f8fafc;padding:12px;border-radius:6px;border:1px solid #e2e8f0;">{esc(a.secondary_output)}</pre>
+        """
+
+    errors_html = f"<h2>Execution Errors</h2><ul>{_li(result.errors)}</ul>" if result.errors else ""
     ungrounded_html = (
         '<div style="background:#fffbeb;border:1px solid #f59e0b;border-left:4px solid #d97706;'
         'padding:12px 16px;border-radius:6px;margin-bottom:18px;color:#92400e;">'
-        '<strong>WARNING — UNGROUNDED BRIEF:</strong> Live SN22 evidence was unavailable. '
-        'Claims below are not backed by verified live sources.</div>'
+        '<strong>WARNING (UNGROUNDED BRIEF):</strong> Live SN22 web search was not used or was unavailable. '
+        'Verify claims before acting.</div>'
         if (result.evidence_status == "unavailable" and b is not None)
         else ""
     )
@@ -229,13 +265,13 @@ def render_html_report(result: SubMeshRunResult) -> str:
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>SubMesh Brief — {esc(req.business_name)}</title>
+  <title>SubMesh Brief - {esc(req.business_name)}</title>
   <style>
     body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 940px; margin: 40px auto; padding: 0 20px; color: #0f172a; line-height: 1.6; }}
-    h1 {{ border-bottom: 2px solid #25D9CE; padding-bottom: 8px; }}
+    h1 {{ border-bottom: 2px solid #2DD4BF; padding-bottom: 8px; }}
     h2 {{ margin-top: 28px; color: #0f4c5c; }}
     .meta {{ background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 18px; margin-bottom: 24px; }}
-    blockquote {{ border-left: 4px solid #25D9CE; margin: 12px 0; padding: 8px 16px; background: #f0fdfa; }}
+    blockquote {{ border-left: 4px solid #2DD4BF; margin: 12px 0; padding: 8px 16px; background: #f0fdfa; }}
     table {{ width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }}
     th, td {{ border: 1px solid #cbd5e1; padding: 8px 10px; text-align: left; }}
     th {{ background: #f1f5f9; }}
@@ -243,10 +279,11 @@ def render_html_report(result: SubMeshRunResult) -> str:
   </style>
 </head>
 <body>
-  <h1>SubMesh Evidence-to-Action Brief: {esc(req.business_name)}</h1>
+  <h1>SubMesh Action Brief: {esc(req.business_name)}</h1>
   <div class="meta">
+    <strong>Generated At:</strong> {esc(gen_at)} &nbsp;|&nbsp;
     <strong>Mode:</strong> {esc(req.execution_mode.upper())} &nbsp;|&nbsp;
-    <strong>Evidence:</strong> {esc(result.evidence_status.upper())} &nbsp;|&nbsp;
+    <strong>Evidence:</strong> {esc(result.evidence_status.upper())}<br />
     <strong>Total Runtime:</strong> {result.total_latency_ms:.0f} ms &nbsp;|&nbsp;
     <strong>Cost:</strong> {esc(result.cost_summary.display_label())}<br />
     <strong>Target Audience:</strong> {esc(req.target_audience)}<br />
@@ -256,8 +293,9 @@ def render_html_report(result: SubMeshRunResult) -> str:
   {ungrounded_html}
   {errors_html}
   {brief_html}
-  <h2>Live Market Evidence (SN22 — DeSearch)</h2>
-  <ul>{signals_html or '<li>No signals retrieved.</li>'}</ul>
+  {arena_html}
+  <h2>Live Market Evidence (SN22)</h2>
+  <ul>{signals_html or '<li>No live web signals attached.</li>'}</ul>
   <h2>Bittensor Execution Telemetry Ledger</h2>
   <table>
     <thead>
@@ -270,7 +308,7 @@ def render_html_report(result: SubMeshRunResult) -> str:
 
 
 def render_pdf_report(result: SubMeshRunResult) -> bytes:
-    """Render a clean, Unicode-capable PDF brief using fpdf2."""
+    """Render a clean, Unicode-capable PDF brief with full Arena, personas, and telemetry."""
     pdf = FPDF()
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.add_page()
@@ -300,19 +338,20 @@ def render_pdf_report(result: SubMeshRunResult) -> bytes:
         pdf.multi_cell(pdf.epw, 5.5, _pdf_safe(text, unicode_font_active=unicode_active), wrapmode="CHAR")
 
     req = result.request
+    gen_at = _export_timestamp(result)
     pdf.set_font(font_family, "B", 16)
-    pdf.multi_cell(pdf.epw, 9, _pdf_safe(f"SubMesh Brief — {req.business_name}", unicode_font_active=unicode_active))
+    pdf.multi_cell(pdf.epw, 9, _pdf_safe(f"SubMesh Brief: {req.business_name}", unicode_font_active=unicode_active))
 
     live_str = ", ".join(f"SN{n}" for n in result.distinct_live_netuids) or "None"
     _body(
-        f"Mode: {req.execution_mode.upper()} | Evidence: {result.evidence_status.upper()} | "
+        f"Generated: {gen_at} | Mode: {req.execution_mode.upper()} | Evidence: {result.evidence_status.upper()}\n"
         f"Runtime: {result.total_latency_ms:.0f} ms | Cost: {result.cost_summary.display_label()} | Live Subnets: {live_str}\n"
         f"Audience: {req.target_audience}\nStage: {req.budget_note}"
     )
 
     if result.evidence_status == "unavailable" and result.brief:
         _heading("WARNING: UNGROUNDED BRIEF")
-        _body("Live SN22 evidence was unavailable for this run. Claims below are not backed by verified market sources.")
+        _body("Live SN22 evidence was not used or was unavailable for this run. Verify claims before acting.")
 
     if result.errors:
         _heading("Execution Errors")
@@ -327,11 +366,13 @@ def render_pdf_report(result: SubMeshRunResult) -> bytes:
         _body(b.positioning_statement)
 
         for label, items in [
+            ("Target Personas", b.target_personas),
             ("Market Opportunities", b.market_opportunities),
             ("Competitor Gaps", b.competitor_gaps),
             ("Social Launch Posts", b.social_posts),
             ("Ad Angles", b.ad_angles),
             ("7-Day Execution Plan", b.seven_day_plan),
+            ("Cited Evidence URLs", b.cited_urls),
         ]:
             if items:
                 _heading(label)
@@ -340,13 +381,15 @@ def render_pdf_report(result: SubMeshRunResult) -> bytes:
 
     if result.arena:
         a = result.arena
-        _heading("Subnet Arena Heuristic Scoring")
+        _heading("Subnet Arena Comparison")
         p_pts = f"{a.primary_score.total_score}/100" if a.primary_score else "N/A"
         s_pts = f"{a.secondary_score.total_score}/100" if a.secondary_score else "N/A"
         _body(
             f"Recommended: {a.recommended_winner or 'N/A'}\n"
             f"SN{a.primary_netuid} ({a.primary_subnet}): {p_pts} ({a.primary_latency_ms:.0f} ms, {a.primary_status})\n"
-            f"SN{a.secondary_netuid} ({a.secondary_subnet}): {s_pts} ({a.secondary_latency_ms:.0f} ms, {a.secondary_status})"
+            f"{a.primary_output[:700]}\n\n"
+            f"SN{a.secondary_netuid} ({a.secondary_subnet}): {s_pts} ({a.secondary_latency_ms:.0f} ms, {a.secondary_status})\n"
+            f"{a.secondary_output[:700]}"
         )
 
     _heading("Live Market Evidence (SN22)")
@@ -354,11 +397,11 @@ def render_pdf_report(result: SubMeshRunResult) -> bytes:
         for sig in result.signals:
             _body(f"[{sig.source.upper()}] {sig.title}: {sig.snippet} ({sig.url})")
     else:
-        _body("No signals retrieved.")
+        _body("No live web signals attached.")
 
     _heading("Bittensor Execution Telemetry")
     for t in result.telemetry:
-        cost_str = f"${t.cost_usd:.4f}" if t.cost_usd is not None else "-"
+        cost_str = f"${t.cost_usd:.4f} ({t.cost_status})" if t.cost_usd is not None else t.cost_status
         _body(
             f"* {t.step_name} | SN{t.netuid} {t.subnet_name} | {t.latency_ms:.1f} ms | "
             f"cost={cost_str} | {t.routing_path} | {t.status}"

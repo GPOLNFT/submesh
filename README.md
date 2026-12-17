@@ -1,64 +1,78 @@
 # SubMesh
 
 [![SubMesh CI](https://github.com/GPOLNFT/submesh/actions/workflows/ci.yml/badge.svg)](https://github.com/GPOLNFT/submesh/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-teal.svg)](./LICENSE)
 
-**One business question in, one source-backed action plan out — researched live, cross-checked across independent Bittensor AIs, never guessed.**
+**Ask one business question and get an action plan backed by live market sources, compared side by side across independent Bittensor subnets, with every speed and cost recorded.**
 
-> **Problem & Solution in One Sentence:** Single AI tools often hallucinate outdated strategies with no proof or backup; **SubMesh** pulls live web/social evidence (`SN22`), runs independent Bittensor AIs (`SN4`, `SN118`, `SN64`) side-by-side with automatic failover, and exports a verified brief you can audit.
+Single AI chats often invent outdated strategy advice without showing where facts came from or giving you a backup when an API goes down. **SubMesh** pulls live web and social evidence (`SN22`), runs specialized Bittensor AI subnets (`SN4`, `SN118`, `SN64`, `SN19`) in parallel with automatic failover, and exports a clean PDF, HTML, or Markdown brief with an auditable execution trail.
 
-> Built for the **2026 Bittensor Global Hackathon (HackQuest)** — **Track 3: Build with Bittensor Subnets**
-
----
-
-## Why SubMesh vs. Centralized AI (Perplexity / ChatGPT)?
-
-| Capability | Centralized AI Wrapper | SubMesh (Track 3 Multi-Subnet Engine) |
-| --- | --- | --- |
-| **Data Grounding** | Single vendor index / stale weights | Live Web, X & Reddit evidence via **DeSearch (SN22)** with URL & age validation |
-| **Evidence Guard** | Hallucinates strategy even when search fails | **Strict Live Evidence Guard**: halts ungrounded synthesis unless explicitly overridden |
-| **Inference Resilience** | Single API outage breaks workflow | **Cross-Subnet Failover Router** across **SN4 (Sybil/Targon)**, **SN64 (Chutes)**, **SN118 (HeyDitto)**, **SN19** |
-| **Strategy Benchmarking** | One opaque response | **Subnet Arena**: parallel execution across two independent subnets + 5-axis radar scoring |
-| **Cost & Provenance** | Black-box pricing | **3-Way Cost Accounting** (`Actual / Estimated / Unknown`) + per-call `netuid` & latency ledger |
-| **On-Chain Discovery** | None | Live **Finney JSON-RPC**, **SN64 Catalog**, & **Taostats Gamma Service Explorer** |
+Built for the **2026 Bittensor Global Hackathon (HackQuest)**, **Track 3: Build with Bittensor Subnets**.
 
 ---
 
-## How SubMesh Feeds Bittensor Subnet Economics (Track 3 Focus)
+## Command Center Preview
 
-While Track 1 projects design miner/validator consensus for a single new subnet, **SubMesh is a Track 3 application-layer demand engine** that strengthens existing subnets:
-- **Real Usage & Gamma Demand:** Routes real business workloads to specialized subnets (`SN22` search, `SN4` confidential compute, `SN64` serverless inference, `SN118` memory router), driving actual API volume and Gamma burn.
-- **Competitive Quality Selection:** *Subnet Arena* benchmarks independent subnets side-by-side on the same prompt and live evidence, rewarding subnets that deliver fresher, better-grounded, lower-latency responses.
-- **Subnet Resilience:** Multi-subnet failover + live Taostats Gamma service discovery decouples end-users from single-subnet downtime or deregistration risk.
+| Intelligence Studio & KPI Row | Live Execution Graph & Brief |
+| --- | --- |
+| ![SubMesh Intelligence Studio](docs/screenshots/studio-overview.png) | ![SubMesh Execution Graph](docs/screenshots/execution-graph.png) |
 
----
-
-## Target Users & Commercialization
-
-- **Target Customers:** Lean startup founders, Web3 growth teams, and digital product agencies who need fast, source-backed competitor & go-to-market decisions.
-- **Revenue Model:** Freemium workspace (Demo + keyless Finney discovery), Pay-per-brief / Gamma-backed usage credits, and Team SaaS subscriptions with white-label PDF/HTML reporting.
+| 5-Axis Subnet Arena (SN4 vs SN118) | Parallel Network & Balance Diagnostics |
+| --- | --- |
+| ![SubMesh Subnet Arena](docs/screenshots/subnet-arena.png) | ![SubMesh Network Health](docs/screenshots/network-health.png) |
 
 ---
 
-## Architecture
+## Live Bittensor Verification (Dec 17, 2026)
 
-```text
-User Challenge (Streamlit SaaS Command Center)
-        │
-        ▼
-[1. Live Evidence Stage] ──────► DeSearch / Datura (SN22)
-   (Strict P0 Evidence Guard)    (Real-time Web, X & Reddit signals + cost_usd)
-        │
-        ▼
-[2. Multi-Subnet Router] ──────► Primary: Sybil/Targon (SN4) or Chutes (SN64)
-   (Timeout / Failover / Arena)  Failover/Arena: SN64, SN118 (HeyDitto), SN19
-        │
-        ▼
-[3. Scoring, Visuals & Export]
-   - 5-axis Heuristic Arena Radar & Claim-Evidence Alignment
-   - 3-Way Cost Accounting (Actual / Estimated / Unknown)
-   - Unicode PDF, Escaped HTML & Markdown Brief Exports
-   - Keyless Finney RPC + Taostats Gamma Explorer
+SubMesh separates offline previews, ungrounded reasoning, and live verified execution explicitly. Each service below was checked directly from the live Network & Health tab and API checks:
+
+| Component / Subnet | Role in SubMesh | Live Status Observed | Verification Method |
+| --- | --- | --- | --- |
+| **SN4 (Sybil Hub / Targon)** | Primary confidential inference & Arena contender | HTTP 200 OK (`deepseek-ai/DeepSeek-V4.1-Flash-1017`, `unbilled: True`) | Live UI ping + captured `SN4 + SN118` showcase |
+| **SN118 (HeyDitto)** | Secondary inference, Arena contender, & Nano Banana hero visuals | HTTP 200 OK (`deepseek/deepseek-v4.1-flash-1214`, actual `usage.cost` tracked) | Live UI ping + captured `SN4 + SN118` showcase |
+| **SN64 (Chutes)** | Serverless open-weight catalog & multi-hop fallback | HTTP 200 OK (25 live models + token pricing via `/v1/models`) | Keyless live catalog + token-rate cost estimator |
+| **SN22 (DeSearch / Datura)** | Live Web, X & Reddit evidence search | Connected (`GET /desearch/balance` `$0.00` without burning search credits) | Zero-cost balance health check + Strict Evidence Guard |
+| **Taostats Gamma API** | On-chain Gamma spend analytics & published service URLs | HTTP 200 OK (24 Gamma spend records + 25 published service URLs) | Live query to `/v1/gamma/services` & `/v1/gamma/service-urls` |
+| **Bittensor Finney RPC** | Live chain state verification (keyless) | Connected to Bittensor block `#9,743,987` (50 peers) | Public Finney JSON-RPC |
+| **SN19 (Nineteen.ai)** | Optional multi-hop fallback & Arena target | Ready (`NINETEEN_API_KEY` slot) | Configured OpenAI-compatible router chain |
+
+> Legacy note: SN18 Corcel (`api.corcel.io`) failed DNS resolution during verification and was removed from the active subnet registry (`SUBNET_REGISTRY`), isolated only as a legacy fallback spec. Active multimodal visual generation uses **SN118 (HeyDitto)**.
+
+---
+
+## Architecture & Multi-Subnet Flow
+
+```mermaid
+flowchart LR
+    U[User Business Question] --> G{Mode & SN22 Guard}
+    G -->|Live Full| SN22[SN22 DeSearch: Web, X & Reddit Proof]
+    G -->|No Key / Override| S2[Multi-Subnet Router]
+    SN22 -->|Verified Signals + Cost| S2
+    S2 -->|Primary| SN4[SN4 Sybil Hub]
+    S2 -->|Multi-Hop Fallback| SN64[SN64 Chutes / SN19 Nineteen]
+    S2 -->|Parallel Arena| SN118[SN118 HeyDitto Reasoning & Visuals]
+    SN4 --> AR[5-Axis Heuristic Arena + Claim Alignment]
+    SN118 --> AR
+    AR --> R[3-Way Cost Ledger + PDF / HTML / Markdown Exports]
+    TS[Keyless Finney RPC & Taostats Gamma URLs] --> NH[Network & Health Diagnostics]
 ```
+
+### Core Engineering Guarantees
+
+1. **P0 Strict Live Evidence Guard:** If live `SN22` web evidence is requested and unavailable, synthesis stops before inventing claims unless you explicitly opt in to an ungrounded run (which stamps `UNGROUNDED` clearly across the UI and PDF/HTML/Markdown exports).
+2. **Multi-Hop Failover & Honest Arena:** `MultiSubnetRouter` cascades across configured subnets (`SN4 -> SN118 -> SN64 -> SN19`) on timeout or HTTP error. In Live mode, **Subnet Arena** activates automatically only when at least 2 inference keys are configured, scoring distinct subnets using a 5-axis heuristic rubric (Evidence Support 30, Problem Solving 25, Actionability 20, Audience Fit 15, Originality 10).
+3. **3-Way Cost Accounting:** Every execution call is tracked explicitly as `actual` (reported by the provider, such as HeyDitto `usage.cost` or DeSearch metadata), `estimated` (calculated from live token counts multiplied by Chutes `/v1/models` per-million pricing), or `unknown` when a provider returns no billing data.
+4. **Export Completeness & Output Safety:** All LLM text and URLs are escaped with `html.escape()` and scheme-validated before rendering SVG graphs, HTML briefs, or Unicode PDF reports. Exports include target personas, cited source URLs, Arena scores, and UTC timestamps.
+
+---
+
+## 90-Second Demo Walkthrough
+
+1. **Zero-Key Instant Preview (20s):** Open **Intelligence Studio**, keep the sample preset (`KavaFlow`), or click **Load Live Showcase (SN4 + SN118)** to inspect a real captured live run (`PulseDesk AI`) with zero API setup.
+2. **Inspect Multi-Subnet Evidence & Execution Graph (25s):** Review the top 4 status cards, Execution Graph showing each subnet node and latency, target personas, and download the complete **PDF**, **HTML**, or **Markdown** brief.
+3. **Compare Subnets in the Arena (20s):** Open **Subnet Arena** to inspect the 5-axis radar chart and per-subnet strategy scorecards (`SN4` vs `SN118`).
+4. **Verify Live Chain & Gamma Activity (25s):** Open **Network & Health** and click **Run Reachability & Balance Ping**, **Query Taostats Gamma Analytics & Service URLs**, and **Fetch Live Finney Block & SN64 Models (Free)**.
 
 ---
 
@@ -75,18 +89,18 @@ python -m venv .venv
 
 pip install -r requirements.txt
 cp .env.example .env
-# Add available keys in .env or Settings & Keys in the UI
+# Add any available keys in .env or inside Settings & Keys in the app UI
 streamlit run app.py
 ```
 
-Keyless **Finney Mainnet RPC**, **SN64 Live Model Catalog**, and **Demo Simulation Mode** work out of the box with zero keys.
+Keyless **Finney Mainnet RPC**, **SN64 Live Model Catalog**, **Offline Demo Preview**, and **Load Live Showcase (SN4 + SN118)** work right after installation with zero API keys required.
 
 ---
 
 ## Automated Tests & CI
 
-Verified via GitHub Actions (`ubuntu-latest`, Python 3.12) and locally on Python 3.14:
-- **18/18 unit tests passing (`pytest -v`)** covering HTTP `401/429/500`, timeouts, `SN64 -> SN19` failover, JSON repair retry, P0 evidence guard, claim-evidence alignment, real date freshness, 3-way cost accounting, SVG/HTML XSS escaping, and Unicode PDF export.
+Verified locally on Python 3.14 and via GitHub Actions (`ubuntu-latest`, Python 3.12):
+- **24/24 unit tests passing (`pytest -v`)** covering HTTP `401/429/500`, timeouts, 3-hop failover (`SN4 -> SN118 -> SN64`), zero-cost DeSearch `/desearch/balance` health checks, Chutes token-rate estimated pricing, JSON repair retry, P0 evidence guard, single-key Live Arena guard, Taostats `/v1/gamma/services` + `/v1/gamma/service-urls` normalization, Pydantic `DesearchResponse` compatibility, SVG/HTML XSS escaping, `showcase_run.json` schema validation, and complete Markdown/HTML/PDF exports.
 
 ```bash
 pytest -v
@@ -97,12 +111,12 @@ pytest -v
 ## Documentation & Roadmap
 
 - [Project Proposal (Checkpoint #1)](./docs/PROPOSAL.md)
-- **Dec 8 – Dec 13, 2026:** Core Python architecture, Multi-Subnet Router, SaaS Command Center UI, 18/18 CI tests.
-- **Dec 14 – Dec 22, 2026 (Checkpoint #2):** Live subnet integrations (`Taostats`, `SN4 Sybil`, `SN22`, `SN64`, `SN118`), Arena radar scoring, Unicode PDF exports.
-- **Dec 23 – Jan 12, 2027 (Final Submission):** Live end-to-end demo verification, 2–3 minute walkthrough video, pitch summary, final HackQuest submission.
+- **Dec 8 to Dec 13, 2026:** Core Python architecture, Multi-Subnet Router, Obsidian SaaS Command Center UI, automated CI suite.
+- **Dec 14 to Dec 22, 2026 (Checkpoint #2):** Live subnet verification (`SN4`, `SN118`, `SN22`, `SN64`, `Taostats`, `Finney RPC`), 3-way cost accounting, parallel health diagnostics, captured live showcase fixture, full exports, and 24/24 tests.
+- **Dec 23 to Jan 12, 2027 (Final Submission):** Hosted live demo deployment, 2 to 3 minute walkthrough video, pitch deck, and final HackQuest submission.
 
 ---
 
 ## License
 
-MIT
+Licensed under the [MIT License](./LICENSE).

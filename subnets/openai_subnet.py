@@ -1,9 +1,10 @@
-"""Shared OpenAI-compatible client for Bittensor inference subnets (SN64 Chutes, SN19 Nineteen)."""
+"""Shared OpenAI-compatible client for Bittensor inference subnets (SN4, SN118, SN64, SN19)."""
 
 from __future__ import annotations
 
 import time
 from dataclasses import dataclass
+from typing import Literal
 import httpx
 
 from config import SubnetSpec
@@ -22,6 +23,62 @@ class OpenAICallResult:
     model: str
     tokens_used: int | None = None
     cost_usd: float | None = None
+    cost_status: Literal["actual", "estimated", "unknown"] = "unknown"
+
+
+# Cached per-1M token USD pricing from public /v1/models catalogs (e.g., Chutes SN64)
+_MODEL_PRICING_CACHE: dict[str, tuple[float, float]] = {}
+
+
+def _lookup_chutes_pricing(model_id: str, transport: httpx.BaseTransport | None = None) -> tuple[float, float] | None:
+    """Fetch per-1M prompt/completion USD rates from Chutes /v1/models if not cached."""
+    if model_id in _MODEL_PRICING_CACHE:
+        return _MODEL_PRICING_CACHE[model_id]
+    try:
+        with httpx.Client(timeout=5.0, transport=transport) as client:
+            resp = client.get("https://llm.chutes.ai/v1/models")
+        if resp.status_code == 200:
+            for item in resp.json().get("data", []):
+                if not isinstance(item, dict) or not item.get("id"):
+                    continue
+                pricing = item.get("pricing")
+                if isinstance(pricing, dict) and "prompt" in pricing and "completion" in pricing:
+                    _MODEL_PRICING_CACHE[item["id"]] = (
+                        float(pricing["prompt"]),
+                        float(pricing["completion"]),
+                    )
+    except Exception:
+        return None
+    return _MODEL_PRICING_CACHE.get(model_id)
+
+
+def _estimate_cost_from_usage(
+    spec: SubnetSpec,
+    model_id: str,
+    usage: dict,
+    *,
+    pricing_rates: tuple[float, float] | None = None,
+) -> tuple[float | None, Literal["actual", "estimated", "unknown"]]:
+    """Compute actual cost if returned by API, else estimate from token rates when available."""
+    raw_cost = usage.get("cost")
+    if isinstance(raw_cost, (int, float)):
+        return round(float(raw_cost), 6), "actual"
+
+    prompt_tok = usage.get("prompt_tokens")
+    comp_tok = usage.get("completion_tokens")
+    if not isinstance(prompt_tok, int) or not isinstance(comp_tok, int):
+        return None, "unknown"
+
+    rates = pricing_rates
+    if rates is None and spec.key == "chutes":
+        rates = _lookup_chutes_pricing(model_id)
+
+    if rates is not None:
+        in_rate, out_rate = rates
+        est = (prompt_tok * in_rate + comp_tok * out_rate) / 1_000_000.0
+        return round(est, 6), "estimated"
+
+    return None, "unknown"
 
 
 def call_openai_compatible_subnet(
@@ -35,8 +92,9 @@ def call_openai_compatible_subnet(
     temperature: float = 0.4,
     max_tokens: int = 1600,
     transport: httpx.BaseTransport | None = None,
+    pricing_rates: tuple[float, float] | None = None,
 ) -> OpenAICallResult:
-    """Call an OpenAI-compatible Bittensor subnet with explicit HTTP/schema validation."""
+    """Call an OpenAI-compatible Bittensor subnet with HTTP validation and cost extraction."""
     if not api_key:
         raise SubnetCallError(f"Missing API key ({spec.env_key}) for {spec.name} (SN{spec.netuid}).")
 
@@ -92,11 +150,16 @@ def call_openai_compatible_subnet(
     usage = data.get("usage") if isinstance(data, dict) else None
     tokens_used = None
     cost_usd = None
+    cost_status: Literal["actual", "estimated", "unknown"] = "unknown"
     if isinstance(usage, dict):
         if isinstance(usage.get("total_tokens"), int):
             tokens_used = usage["total_tokens"]
-        if isinstance(usage.get("cost"), (int, float)):
-            cost_usd = round(float(usage["cost"]), 6)
+        cost_usd, cost_status = _estimate_cost_from_usage(
+            spec,
+            chosen_model,
+            usage,
+            pricing_rates=pricing_rates,
+        )
 
     return OpenAICallResult(
         text=content.strip(),
@@ -104,4 +167,5 @@ def call_openai_compatible_subnet(
         model=chosen_model,
         tokens_used=tokens_used,
         cost_usd=cost_usd,
+        cost_status=cost_status,
     )

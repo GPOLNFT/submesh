@@ -44,6 +44,16 @@ SUBNET_REGISTRY: dict[str, SubnetSpec] = {
         env_key="SYBIL_API_KEY",
         docs_url="https://sybil.com",
     ),
+    "heyditto": SubnetSpec(
+        key="heyditto",
+        name="HeyDitto",
+        netuid=118,
+        role="LLM Inference, Arena & Visuals",
+        base_url="https://router.heyditto.ai/v1",
+        default_model=os.getenv("HEYDITTO_MODEL", "deepseek/deepseek-v4.1-flash-1214"),
+        env_key="HEYDITTO_API_KEY",
+        docs_url="https://heyditto.ai",
+    ),
     "chutes": SubnetSpec(
         key="chutes",
         name="Chutes",
@@ -53,16 +63,6 @@ SUBNET_REGISTRY: dict[str, SubnetSpec] = {
         default_model=os.getenv("CHUTES_MODEL", "Qwen/Qwen3.8-27B-TEE"),
         env_key="CHUTES_API_KEY",
         docs_url="https://chutes.ai",
-    ),
-    "heyditto": SubnetSpec(
-        key="heyditto",
-        name="HeyDitto",
-        netuid=118,
-        role="LLM Inference & Memory Router",
-        base_url="https://router.heyditto.ai/v1",
-        default_model=os.getenv("HEYDITTO_MODEL", "deepseek/deepseek-v4.1-flash-1214"),
-        env_key="HEYDITTO_API_KEY",
-        docs_url="https://heyditto.ai",
     ),
     "nineteen": SubnetSpec(
         key="nineteen",
@@ -74,19 +74,21 @@ SUBNET_REGISTRY: dict[str, SubnetSpec] = {
         env_key="NINETEEN_API_KEY",
         docs_url="https://nineteen.ai",
     ),
-    "corcel": SubnetSpec(
-        key="corcel",
-        name="Corcel (Legacy)",
-        netuid=18,
-        role="Generative Visual Assets (Legacy/Optional)",
-        base_url="https://api.corcel.io/v1",
-        default_model=os.getenv("CORCEL_IMAGE_MODEL", "flux-1-schnell"),
-        env_key="CORCEL_API_KEY",
-        docs_url="https://corcel.io",
-    ),
 }
 
-INFERENCE_SUBNET_KEYS = ("sybil", "chutes", "heyditto", "nineteen")
+# Legacy fallback spec retained only for explicit CORCEL_API_KEY backward compatibility
+LEGACY_CORCEL_SPEC = SubnetSpec(
+    key="corcel",
+    name="Corcel (Legacy)",
+    netuid=18,
+    role="Generative Visual Assets (Legacy)",
+    base_url="https://api.corcel.io/v1",
+    default_model=os.getenv("CORCEL_IMAGE_MODEL", "flux-1-schnell"),
+    env_key="CORCEL_API_KEY",
+    docs_url="https://corcel.io",
+)
+
+INFERENCE_SUBNET_KEYS = ("sybil", "heyditto", "chutes", "nineteen")
 TAOSTATS_BASE_URL = "https://api.taostats.io/v1"
 DEFAULT_TIMEOUT_SECONDS = 35.0
 
@@ -96,3 +98,8 @@ def get_api_key(env_key: str, runtime_overrides: dict[str, str] | None = None) -
     if runtime_overrides and runtime_overrides.get(env_key):
         return runtime_overrides[env_key].strip()
     return os.getenv(env_key, "").strip()
+
+
+def configured_inference_keys(runtime_overrides: dict[str, str] | None = None) -> list[str]:
+    """Return ordered list of inference subnet keys that have a non-empty API key."""
+    return [k for k in INFERENCE_SUBNET_KEYS if get_api_key(SUBNET_REGISTRY[k].env_key, runtime_overrides)]

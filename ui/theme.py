@@ -306,12 +306,24 @@ div[data-testid="stHorizontalBlock"]:has(.stDownloadButton) div[data-testid="col
 .sm-pill-rose { color: #FB7185; background: rgba(244, 63, 94, 0.12); border: 1px solid rgba(244, 63, 94, 0.35); }
 .sm-pill-slate { color: #94A3B8; background: rgba(148, 163, 184, 0.10); border: 1px solid rgba(148, 163, 184, 0.24); }
 
+.sm-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 14px;
+}
+@media (max-width: 960px) {
+    .sm-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 540px) {
+    .sm-kpi-grid { grid-template-columns: 1fr; }
+}
 .kpi-card {
     background: var(--bg-surface);
     border: 1px solid var(--border-subtle);
     border-radius: 14px;
-    padding: 16px 18px;
-    min-height: 112px;
+    padding: 15px 16px;
+    min-height: 108px;
     height: 100%;
     display: flex;
     flex-direction: column;
@@ -326,7 +338,8 @@ div[data-testid="stHorizontalBlock"]:has(.stDownloadButton) div[data-testid="col
 }
 .kpi-value {
     color: #F8FAFC;
-    font-size: 1.55rem;
+    font-size: 1.28rem;
+    line-height: 1.25;
     font-weight: 700;
     margin-top: 6px;
     font-family: 'JetBrains Mono', monospace;
@@ -405,8 +418,8 @@ div[data-testid="stHorizontalBlock"]:has(.stDownloadButton) div[data-testid="col
 .sm-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.81rem;
-    table-layout: fixed;
+    font-size: 0.80rem;
+    table-layout: auto;
 }
 .sm-table th {
     background: #141C2B;
@@ -414,17 +427,17 @@ div[data-testid="stHorizontalBlock"]:has(.stDownloadButton) div[data-testid="col
     font-size: 0.70rem;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    padding: 10px 10px;
+    padding: 10px 12px;
     text-align: left;
     border-bottom: 1px solid var(--border-subtle);
-    word-break: break-word;
+    white-space: nowrap;
 }
 .sm-table td {
-    padding: 10px 10px;
+    padding: 10px 12px;
     color: #E2E8F0;
     border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-    word-break: break-word;
-    overflow-wrap: anywhere;
+    word-break: normal;
+    overflow-wrap: break-word;
     vertical-align: top;
 }
 .sm-table tr:last-child td { border-bottom: none; }

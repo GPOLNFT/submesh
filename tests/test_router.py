@@ -9,6 +9,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from pydantic import BaseModel
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -27,17 +28,22 @@ def _isolate_env(monkeypatch: pytest.MonkeyPatch) -> None:
     ):
         monkeypatch.delenv(env_name, raising=False)
 
-from config import SUBNET_REGISTRY, SubnetSpec
+from config import LEGACY_CORCEL_SPEC, SUBNET_REGISTRY, SubnetSpec
 from pipeline.report import render_html_report, render_markdown_report, render_pdf_report
-from pipeline.schemas import CampaignRequest, SearchSignal, SubnetTelemetry
+from pipeline.schemas import CampaignRequest, SearchSignal, SubMeshRunResult, SubnetTelemetry
 from pipeline.scoring import score_arena_strategy
 from pipeline.workflow import _build_cost_summary, run_submesh_pipeline
 from subnets.corcel_media import _demo_svg_preview, generate_campaign_visual
 from subnets.desearch_sn22 import _clean_url, fetch_live_intelligence, normalize_desearch_payload
-from subnets.gamma_discovery import fetch_chutes_live_models, fetch_finney_chain_status
-from subnets.health import check_subnet_health
+from subnets.gamma_discovery import (
+    fetch_chutes_live_models,
+    fetch_finney_chain_status,
+    fetch_gamma_services_via_taostats,
+)
+from subnets.health import check_all_subnets_health, check_subnet_health
 from subnets.openai_subnet import OpenAICallResult, SubnetCallError, call_openai_compatible_subnet
 from subnets.router import MultiSubnetRouter, RouterExecutionError
+from ui.components import status_pill
 
 
 def _valid_brief_json(tag: str) -> str:
@@ -584,3 +590,165 @@ def test_keyless_finney_rpc_and_chutes_catalog() -> None:
     assert len(rows) == 1
     assert rows[0]["Model ID"] == "Qwen/Qwen3.8-27B-TEE"
     assert "Subnet 64" in cat_msg
+
+
+def test_desearch_balance_health_check_and_parallel_ping() -> None:
+    assert "corcel" not in SUBNET_REGISTRY
+    assert LEGACY_CORCEL_SPEC.netuid == 18
+
+    zero_bal = check_subnet_health(
+        "desearch",
+        runtime_keys={"DESEARCH_API_KEY": "dsr_test"},
+        transport=httpx.MockTransport(
+            lambda req: httpx.Response(200, json={"balance_usd": 0.0, "currency": "USD"})
+        ),
+    )
+    assert zero_bal.status == "no_balance"
+    assert zero_bal.balance_usd == 0.0
+
+    funded = check_subnet_health(
+        "desearch",
+        runtime_keys={"DESEARCH_API_KEY": "dsr_test"},
+        transport=httpx.MockTransport(
+            lambda req: httpx.Response(200, json={"balance_usd": 12.5, "currency": "USD"})
+        ),
+    )
+    assert funded.status == "verified_live"
+    assert funded.balance_usd == 12.5
+
+    all_statuses = check_all_subnets_health(runtime_keys={})
+    assert [s.key for s in all_statuses] == [*SUBNET_REGISTRY.keys(), "taostats"]
+
+
+def test_chutes_estimated_cost_and_three_hop_failover() -> None:
+    transport = httpx.MockTransport(
+        lambda req: httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": "Estimated output"}}],
+                "usage": {"prompt_tokens": 1000, "completion_tokens": 500, "total_tokens": 1500},
+            },
+        )
+    )
+    spec = SUBNET_REGISTRY["chutes"]
+    call_res = call_openai_compatible_subnet(
+        spec,
+        "cpk_test",
+        "sys",
+        "usr",
+        transport=transport,
+        pricing_rates=(0.032, 0.117),
+    )
+    assert call_res.cost_status == "estimated"
+    assert call_res.cost_usd == pytest.approx(0.000091, abs=1e-6)
+
+    seen: list[int] = []
+
+    def three_hop_caller(
+        spec_arg: SubnetSpec,
+        api_key: str,
+        system_prompt: str,
+        user_prompt: str,
+        timeout_seconds: float,
+    ) -> OpenAICallResult:
+        seen.append(spec_arg.netuid)
+        if spec_arg.netuid in (4, 118):
+            raise SubnetCallError(f"SN{spec_arg.netuid} rate limited")
+        return OpenAICallResult("Third hop succeeded", 42.0, spec_arg.default_model, cost_status="estimated", cost_usd=0.0001)
+
+    router = MultiSubnetRouter(
+        runtime_keys={"SYBIL_API_KEY": "k4", "HEYDITTO_API_KEY": "k118", "CHUTES_API_KEY": "k64"},
+        caller=three_hop_caller,
+    )
+    assert router.can_run_live_arena() is True
+    out_text, tel = router.run_with_fallback(
+        "synthesize",
+        "sybil",
+        "sys",
+        "usr",
+        simulated_builder=lambda: "sim",
+    )
+    assert out_text == "Third hop succeeded"
+    assert seen == [4, 118, 64]
+    assert [t.status for t in tel] == ["error", "error", "fallback_live"]
+
+
+def test_live_arena_requires_two_configured_keys() -> None:
+    def single_caller(
+        spec: SubnetSpec,
+        api_key: str,
+        system_prompt: str,
+        user_prompt: str,
+        timeout_seconds: float,
+    ) -> OpenAICallResult:
+        return OpenAICallResult(_valid_brief_json("SN4"), 30.0, spec.default_model)
+
+    router = MultiSubnetRouter(runtime_keys={"SYBIL_API_KEY": "hub_only"}, caller=single_caller)
+    assert router.can_run_live_arena() is False
+
+    req = CampaignRequest(
+        business_name="SubMesh",
+        prompt="Verify single key skips Arena instead of forcing unconfigured error.",
+        execution_mode="live",
+        skip_web_search=True,
+        allow_evidence_free=True,
+        primary_llm_subnet="sybil",
+        enable_arena=True,
+        enable_visuals=False,
+    )
+    result = run_submesh_pipeline(req, runtime_keys={"SYBIL_API_KEY": "hub_only"}, router=router)
+    assert result.brief is not None
+    assert result.arena is None
+    assert result.errors == []
+
+
+def test_taostats_gamma_services_service_urls_and_desearch_model() -> None:
+    def gamma_handler(req: httpx.Request) -> httpx.Response:
+        if "service-urls" in str(req.url):
+            return httpx.Response(
+                200,
+                json={"data": [{"netuid": 64, "url": "https://llm.chutes.ai", "status": "active"}]},
+            )
+        return httpx.Response(
+            200,
+            json={"data": [{"netuid": 4, "name": "Sybil Hub", "request_count": 1200}]},
+        )
+
+    rows, msg, _ = fetch_gamma_services_via_taostats("tao_test", transport=httpx.MockTransport(gamma_handler))
+    assert any(r.get("record_type") == "gamma_spend" for r in rows)
+    assert "1 published service URLs" in msg
+
+    class FakeDesearchResponse(BaseModel):
+        metadata: dict[str, float]
+        data: dict[str, list[dict[str, str]]]
+        miner_link_scores: dict[str, str] = {}
+
+    model_payload = FakeDesearchResponse(
+        metadata={"cost_usd": 0.0021},
+        data={"web": [{"title": "SDK Model Hit", "link": "https://example.org/sdk", "snippet": "Typed response"}]},
+    )
+    signals, sdk_cost = normalize_desearch_payload(model_payload)
+    assert len(signals) == 1
+    assert signals[0].title == "SDK Model Hit"
+    assert sdk_cost == 0.0021
+
+
+def test_full_exports_showcase_fixture_and_cyan_pill() -> None:
+    pill_html = status_pill("cyan", "Evidence Ready")
+    assert "sm-pill-cyan" in pill_html
+
+    showcase_path = Path(__file__).resolve().parent.parent / "data" / "showcase_run.json"
+    showcase = SubMeshRunResult.model_validate_json(showcase_path.read_text(encoding="utf-8"))
+    assert showcase.brief is not None
+    assert showcase.arena is not None
+
+    md_doc = render_markdown_report(showcase)
+    html_doc = render_html_report(showcase)
+    pdf_bytes = render_pdf_report(showcase)
+
+    assert "Target Personas" in md_doc
+    assert "Subnet Arena" in md_doc
+    assert "Generated At:" in md_doc
+    assert "Target Personas" in html_doc
+    assert "Subnet Arena" in html_doc
+    assert pdf_bytes.startswith(b"%PDF-")

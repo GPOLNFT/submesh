@@ -1,4 +1,4 @@
-"""On-chain Bittensor Finney RPC, public SN64 catalog, and Gamma/V498 service discovery."""
+"""On-chain Bittensor Finney RPC, public SN64 catalog, and Taostats Gamma analytics/URLs."""
 
 from __future__ import annotations
 
@@ -62,7 +62,7 @@ def fetch_chutes_live_models(
     timeout_seconds: float = 10.0,
     transport: httpx.BaseTransport | None = None,
 ) -> tuple[list[dict[str, Any]], str, float]:
-    """Fetch public live open-weight models currently hosted on Subnet 64 (Chutes)."""
+    """Fetch public live open-weight models and pricing currently hosted on Subnet 64 (Chutes)."""
     started = time.perf_counter()
     try:
         with httpx.Client(timeout=timeout_seconds, transport=transport) as client:
@@ -73,15 +73,22 @@ def fetch_chutes_live_models(
             return [], f"Chutes catalog HTTP {resp.status_code}", elapsed_ms
 
         raw_models = resp.json().get("data", [])
-        rows = [
-            {
-                "Model ID": m.get("id", ""),
-                "Owner": m.get("owned_by", "chutes"),
-                "Max Context": m.get("context_length") or m.get("max_model_len") or "—",
-            }
-            for m in raw_models
-            if isinstance(m, dict) and m.get("id")
-        ]
+        rows = []
+        for m in raw_models:
+            if not isinstance(m, dict) or not m.get("id"):
+                continue
+            pricing = m.get("pricing") if isinstance(m.get("pricing"), dict) else {}
+            in_p = pricing.get("prompt")
+            out_p = pricing.get("completion")
+            price_str = f"${in_p}/{out_p} per 1M" if (in_p is not None and out_p is not None) else "—"
+            rows.append(
+                {
+                    "Model ID": m.get("id", ""),
+                    "Owner": m.get("owned_by", "chutes"),
+                    "Max Context": m.get("context_length") or m.get("max_model_len") or "—",
+                    "Pricing (USD)": price_str,
+                }
+            )
         return rows, f"Fetched {len(rows)} live Subnet 64 models (no API key required).", elapsed_ms
     except Exception as exc:
         elapsed_ms = round((time.perf_counter() - started) * 1000.0, 1)
@@ -92,51 +99,63 @@ def fetch_gamma_services_via_taostats(
     taostats_api_key: str,
     *,
     timeout_seconds: float = 20.0,
+    transport: httpx.BaseTransport | None = None,
 ) -> tuple[list[dict[str, Any]], str, float]:
-    """Query Taostats Gamma service registry (/v1/gamma/services & /v1/gamma/subnets)."""
+    """Query Taostats Gamma spend analytics (/v1/gamma/services) & published URLs (/v1/gamma/service-urls)."""
     if not taostats_api_key:
         return (
             [],
-            "TAOSTATS_API_KEY is not set. Create a free API key at https://taostats.io/pro/ to query live Gamma services.",
+            "TAOSTATS_API_KEY is not set. Create a free API key at https://taostats.io/pro/ to query live Gamma data.",
             0.0,
         )
 
     headers = {"Authorization": taostats_api_key.strip()}
     started = time.perf_counter()
     try:
-        with httpx.Client(timeout=timeout_seconds) as client:
+        with httpx.Client(timeout=timeout_seconds, transport=transport) as client:
             svc_resp = client.get(f"{TAOSTATS_BASE_URL}/gamma/services", headers=headers)
-            sub_resp = client.get(f"{TAOSTATS_BASE_URL}/gamma/subnets", headers=headers)
+            urls_resp = client.get(f"{TAOSTATS_BASE_URL}/gamma/service-urls", headers=headers)
         elapsed_ms = round((time.perf_counter() - started) * 1000.0, 1)
 
-        if svc_resp.status_code >= 400:
+        if svc_resp.status_code >= 400 and urls_resp.status_code >= 400:
             return [], f"Taostats HTTP {svc_resp.status_code}: {svc_resp.text[:220]}", elapsed_ms
 
-        svc_json = svc_resp.json()
-        rows = svc_json.get("data", svc_json) if isinstance(svc_json, dict) else svc_json
-        if not isinstance(rows, list):
-            rows = []
+        rows: list[dict[str, Any]] = []
+        if svc_resp.status_code < 400:
+            svc_json = svc_resp.json()
+            svc_rows = svc_json.get("data", svc_json) if isinstance(svc_json, dict) else svc_json
+            if isinstance(svc_rows, list):
+                for item in svc_rows:
+                    if isinstance(item, dict):
+                        rows.append({"record_type": "gamma_spend", **item})
 
-        if sub_resp.status_code < 400 and not rows:
-            sub_json = sub_resp.json()
-            sub_rows = sub_json.get("data", sub_json) if isinstance(sub_json, dict) else sub_json
-            if isinstance(sub_rows, list):
-                rows = sub_rows
+        url_count = 0
+        if urls_resp.status_code < 400:
+            urls_json = urls_resp.json()
+            url_rows = urls_json.get("data", urls_json) if isinstance(urls_json, dict) else urls_json
+            if isinstance(url_rows, list):
+                url_count = len(url_rows)
+                if not rows:
+                    rows = [{"record_type": "service_url", **u} for u in url_rows if isinstance(u, dict)]
 
-        return rows, f"Fetched {len(rows)} Gamma records from Taostats.", elapsed_ms
+        return (
+            rows,
+            f"Fetched {len(rows)} Gamma spend records and {url_count} published service URLs from Taostats.",
+            elapsed_ms,
+        )
     except Exception as exc:
         elapsed_ms = round((time.perf_counter() - started) * 1000.0, 1)
         return [], f"Taostats request failed: {exc}", elapsed_ms
 
 
 def discover_via_bittensor_sdk(network: str = "finney") -> tuple[list[dict[str, Any]], str]:
-    """Run native `bt.services.discover()` when Bittensor SDK (>=11.3.8) is installed."""
+    """Run native `bt.services.discover()` when Bittensor SDK (>=11.3.14) is installed."""
     try:
         import bittensor as bt
     except ImportError:
         return (
             [],
-            "Native `bittensor` SDK is not installed in this Windows environment (prebuilt wheels target Linux/macOS/WSL2). Use Finney Public RPC or Taostats Gamma Explorer above.",
+            "Optional `bittensor` package is not installed in this environment (install with `pip install bittensor>=11.3.14`). Use Finney Public RPC or Taostats Gamma Explorer above.",
         )
 
     if not hasattr(bt, "services") or not hasattr(bt.services, "discover"):

@@ -157,7 +157,7 @@ def fetch_live_intelligence(
     *,
     execution_mode: Literal["live", "demo"] = "live",
     timeout_seconds: float = 35.0,
-    count: int = 5,
+    count: int = 10,
 ) -> tuple[list[SearchSignal], SubnetTelemetry]:
     """Fetch real-time market signals from SN22 (DeSearch). Never fakes data in live mode."""
     spec = SUBNET_REGISTRY["desearch"]

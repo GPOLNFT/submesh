@@ -12,9 +12,12 @@ from subnets.health import SubnetHealthStatus
 
 _STATUS_PILL_CLASS = {
     "live": "sm-pill-cyan",
+    "cyan": "sm-pill-cyan",
     "verified_live": "sm-pill-cyan",
     "fallback_live": "sm-pill-amber",
+    "no_balance": "sm-pill-amber",
     "simulated": "sm-pill-slate",
+    "skipped": "sm-pill-slate",
     "auth_error": "sm-pill-rose",
     "offline": "sm-pill-rose",
     "error": "sm-pill-rose",
@@ -62,16 +65,23 @@ def render_sidebar_brand(mode_label: str, runtime_keys: dict[str, str], health_m
     st.sidebar.markdown("---")
     st.sidebar.markdown(
         '<div style="font-size:0.72rem;color:#94A3B8;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">'
-        'Connected AIs</div>',
+        'Connected Services</div>',
         unsafe_allow_html=True,
     )
-    for key in ("sybil", "heyditto", "desearch", "chutes"):
+    for key in ("sybil", "heyditto", "desearch", "chutes", "nineteen"):
         spec = SUBNET_REGISTRY[key]
         h = health_map.get(spec.key)
         if h:
-            pill = status_pill(h.status, "Live" if h.status == "verified_live" else h.status.replace("_", " "))
+            lbl_map = {
+                "verified_live": "Live",
+                "no_balance": "No Balance",
+                "auth_error": "Auth Error",
+                "offline": "Offline",
+                "no_key": "No Key",
+            }
+            pill = status_pill(h.status, lbl_map.get(h.status, h.status))
         elif get_api_key(spec.env_key, runtime_keys):
-            pill = status_pill("simulated", "Ready")
+            pill = status_pill("violet", "Key Set")
         else:
             pill = status_pill("no_key", "Not Set")
 
@@ -83,8 +93,14 @@ def render_sidebar_brand(mode_label: str, runtime_keys: dict[str, str], health_m
     return page
 
 
-def render_top_header(page_title: str, subtitle: str, result: SubMeshRunResult | None) -> None:
-    """Render top Command Center header and 4 KPI cards."""
+def render_top_header(
+    page_title: str,
+    subtitle: str,
+    result: SubMeshRunResult | None,
+    *,
+    configured_count: int = 0,
+) -> None:
+    """Render top Command Center header and 4 uniform KPI cards."""
     if result:
         badge = (
             status_pill("live", f"{len(result.distinct_live_netuids)} Live Subnets")
@@ -95,11 +111,11 @@ def render_top_header(page_title: str, subtitle: str, result: SubMeshRunResult |
             )
         )
     else:
-        badge = status_pill("cyan", "Evidence to Action")
+        badge = status_pill("cyan", "Track 3 SubMesh")
 
     st.markdown(
         f'<div class="sm-header">'
-        f'<div><span class="sm-pill sm-pill-cyan">SUBMESH · BITTENSOR COMMAND CENTER</span>'
+        f'<div><span class="sm-pill sm-pill-cyan">SUBMESH BITTENSOR COMMAND CENTER</span>'
         f'<h1>{html.escape(page_title)}</h1><p>{html.escape(subtitle)}</p></div>'
         f'<div>{badge}</div>'
         f'</div>',
@@ -107,34 +123,34 @@ def render_top_header(page_title: str, subtitle: str, result: SubMeshRunResult |
     )
 
     if not result:
+        key_state = f"{configured_count} / 5 Keys" if configured_count else "0 / 5 Keys"
+        key_sub = "Ready for live AI" if configured_count else "Add keys or run Demo"
         cards = [
-            ("Status", "Ready", "4 Bittensor AIs connected"),
-            ("Source Proof", "Required", "Never guesses without live proof"),
-            ("Speed", "—", "Automatic backup if an AI fails"),
-            ("Output", "PDF · HTML", "Ready-to-share decision brief"),
+            ("Configured Keys", key_state, key_sub),
+            ("Source Proof", "SN22 Optional", "Checks live web & social proof"),
+            ("Backup Routing", "Auto-Failover", "Switches AI if one times out"),
+            ("Outputs", "PDF / HTML / MD", "Shareable brief + audit trail"),
         ]
     else:
         failovers = sum(1 for t in result.telemetry if t.routing_path == "fallback")
+        is_demo = result.request.execution_mode == "demo"
         proof_lbl = (
             "Live Web Verified"
             if result.evidence_status == "verified_live"
-            else "Demo Preview"
+            else "Simulated (Demo)"
             if result.evidence_status == "simulated"
-            else "No Web Proof"
+            else "No Web Search"
         )
+        speed_val = "~35 ms (demo)" if is_demo else f"{result.total_latency_ms / 1000:.1f}s"
+        speed_sub = "Instant offline preview" if is_demo else (f"{failovers} backup switch" if failovers else "Primary path succeeded")
+        ai_val = "Demo Preview" if is_demo else f"{len(result.distinct_live_netuids)} Live"
+        ai_sub = "Offline sample" if is_demo else (", ".join(f"SN{n}" for n in result.distinct_live_netuids) or "None live")
+        source_sub = "3 demo sources" if is_demo else (f"{len(result.signals)} live sources" if result.signals else "AI reasoning only")
         cards = [
             ("Status", f"{result.request.execution_mode.upper()}", f"Cost: {result.cost_summary.display_label()}"),
-            (
-                "Bittensor AIs",
-                f"{len(result.distinct_live_netuids)} Live",
-                ", ".join(f"SN{n}" for n in result.distinct_live_netuids) or "Demo / None live",
-            ),
-            (
-                "Speed",
-                f"{result.total_latency_ms / 1000:.1f}s",
-                f"{failovers} backup switch" if failovers else "Primary path succeeded",
-            ),
-            ("Source Proof", proof_lbl, f"{len(result.signals)} sources checked"),
+            ("Bittensor AIs", ai_val, ai_sub),
+            ("Speed", speed_val, speed_sub),
+            ("Source Proof", proof_lbl, source_sub),
         ]
 
     cards_html = "".join(
@@ -144,8 +160,7 @@ def render_top_header(page_title: str, subtitle: str, result: SubMeshRunResult |
         for lbl, val, sub in cards
     )
     st.markdown(
-        f'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:14px;">'
-        f'{cards_html}</div>',
+        f'<div class="sm-kpi-grid">{cards_html}</div>',
         unsafe_allow_html=True,
     )
 

@@ -1,7 +1,8 @@
-"""Real live connectivity health checks for SubMesh Bittensor subnets."""
+"""Zero-cost reachability, balance, and auth health checks for SubMesh subnets."""
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import time
 from typing import Literal
@@ -12,15 +13,16 @@ from config import SUBNET_REGISTRY, TAOSTATS_BASE_URL, get_api_key
 
 
 class SubnetHealthStatus(BaseModel):
-    """Lightweight reachability & auth ping result (separate from full task execution)."""
+    """Lightweight reachability/balance ping result (separate from task execution)."""
 
     key: str
     name: str
     netuid: int | None
-    status: Literal["verified_live", "auth_error", "offline", "no_key"]
-    check_type: Literal["reachability_ping", "no_key"] = "reachability_ping"
+    status: Literal["verified_live", "no_balance", "auth_error", "offline", "no_key"]
+    check_type: Literal["reachability_ping", "balance_check", "no_key"] = "reachability_ping"
     latency_ms: float = 0.0
     http_status: int | None = None
+    balance_usd: float | None = None
     detail: str = ""
     checked_at: str
 
@@ -29,19 +31,13 @@ def _ping_endpoint(
     url: str,
     headers: dict[str, str],
     *,
-    method: str = "GET",
-    json_body: dict | None = None,
     timeout_seconds: float = 8.0,
     transport: httpx.BaseTransport | None = None,
 ) -> tuple[str, float, int | None, str]:
     started = time.perf_counter()
     try:
         with httpx.Client(timeout=timeout_seconds, transport=transport) as client:
-            resp = (
-                client.post(url, headers=headers, json=json_body)
-                if method == "POST"
-                else client.get(url, headers=headers)
-            )
+            resp = client.get(url, headers=headers)
         elapsed_ms = round((time.perf_counter() - started) * 1000.0, 1)
         if resp.status_code in {401, 403}:
             return "auth_error", elapsed_ms, resp.status_code, f"Authentication rejected (HTTP {resp.status_code})."
@@ -59,7 +55,7 @@ def check_subnet_health(
     *,
     transport: httpx.BaseTransport | None = None,
 ) -> SubnetHealthStatus:
-    """Perform a lightweight real HTTP check instead of assuming a key means healthy."""
+    """Perform a non-billable HTTP reachability or balance check."""
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 
     if key == "taostats":
@@ -70,6 +66,7 @@ def check_subnet_health(
                 name="Taostats Gamma API",
                 netuid=None,
                 status="no_key",
+                check_type="no_key",
                 detail="TAOSTATS_API_KEY not configured.",
                 checked_at=now_str,
             )
@@ -83,6 +80,7 @@ def check_subnet_health(
             name="Taostats Gamma API",
             netuid=None,
             status=status,  # type: ignore[arg-type]
+            check_type="reachability_ping",
             latency_ms=lat,
             http_status=code,
             detail=detail,
@@ -97,31 +95,82 @@ def check_subnet_health(
             name=spec.name,
             netuid=spec.netuid,
             status="no_key",
+            check_type="no_key",
             detail=f"{spec.env_key} not configured.",
             checked_at=now_str,
         )
 
-    if spec.key in {"sybil", "chutes", "heyditto", "nineteen", "corcel"}:
-        url = f"{spec.base_url.rstrip('/')}/models"
-        headers = {"Authorization": f"Bearer {api_key}"}
-        status, lat, code, detail = _ping_endpoint(url, headers, transport=transport)
-    else:
-        # DeSearch SN22 lightweight query check
-        url = f"{spec.base_url.rstrip('/')}/search"
-        headers = {"Authorization": api_key, "Content-Type": "application/json"}
-        status, lat, code, detail = _ping_endpoint(
-            url,
-            headers,
-            method="POST",
-            json_body={"query": "bittensor", "num": 1},
-            transport=transport,
-        )
+    if spec.key == "desearch":
+        # Zero-cost balance check (never triggers a billable POST /search)
+        url = f"{spec.base_url.rstrip('/')}/desearch/balance"
+        headers = {"Authorization": api_key}
+        started = time.perf_counter()
+        try:
+            with httpx.Client(timeout=8.0, transport=transport) as client:
+                resp = client.get(url, headers=headers)
+            elapsed_ms = round((time.perf_counter() - started) * 1000.0, 1)
+            if resp.status_code in {401, 403}:
+                return SubnetHealthStatus(
+                    key=spec.key,
+                    name=spec.name,
+                    netuid=spec.netuid,
+                    status="auth_error",
+                    check_type="balance_check",
+                    latency_ms=elapsed_ms,
+                    http_status=resp.status_code,
+                    detail=f"Authentication rejected (HTTP {resp.status_code}).",
+                    checked_at=now_str,
+                )
+            if resp.status_code < 400:
+                data = resp.json()
+                bal = float(data.get("balance_usd", 0.0))
+                status = "verified_live" if bal > 0 else "no_balance"
+                detail = f"Balance: ${bal:.2f} USD" if bal > 0 else "Balance $0.00 (add credit to enable search)"
+                return SubnetHealthStatus(
+                    key=spec.key,
+                    name=spec.name,
+                    netuid=spec.netuid,
+                    status=status,
+                    check_type="balance_check",
+                    latency_ms=elapsed_ms,
+                    http_status=resp.status_code,
+                    balance_usd=bal,
+                    detail=detail,
+                    checked_at=now_str,
+                )
+            return SubnetHealthStatus(
+                key=spec.key,
+                name=spec.name,
+                netuid=spec.netuid,
+                status="offline",
+                check_type="balance_check",
+                latency_ms=elapsed_ms,
+                http_status=resp.status_code,
+                detail=f"HTTP {resp.status_code}: {resp.text[:120]}",
+                checked_at=now_str,
+            )
+        except Exception as exc:
+            elapsed_ms = round((time.perf_counter() - started) * 1000.0, 1)
+            return SubnetHealthStatus(
+                key=spec.key,
+                name=spec.name,
+                netuid=spec.netuid,
+                status="offline",
+                check_type="balance_check",
+                latency_ms=elapsed_ms,
+                detail=str(exc)[:140],
+                checked_at=now_str,
+            )
 
+    url = f"{spec.base_url.rstrip('/')}/models"
+    headers = {"Authorization": f"Bearer {api_key}"}
+    status, lat, code, detail = _ping_endpoint(url, headers, transport=transport)
     return SubnetHealthStatus(
         key=spec.key,
         name=spec.name,
         netuid=spec.netuid,
         status=status,  # type: ignore[arg-type]
+        check_type="reachability_ping",
         latency_ms=lat,
         http_status=code,
         detail=detail,
@@ -132,6 +181,7 @@ def check_subnet_health(
 def check_all_subnets_health(
     runtime_keys: dict[str, str] | None = None,
 ) -> list[SubnetHealthStatus]:
-    """Run health checks across all 4 configured subnets + Taostats Gamma API."""
+    """Run health/balance checks in parallel across all active subnets + Taostats."""
     keys = [*SUBNET_REGISTRY.keys(), "taostats"]
-    return [check_subnet_health(k, runtime_keys) for k in keys]
+    with ThreadPoolExecutor(max_workers=len(keys)) as pool:
+        return list(pool.map(lambda k: check_subnet_health(k, runtime_keys), keys))

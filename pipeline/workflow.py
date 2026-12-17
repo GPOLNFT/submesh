@@ -269,62 +269,65 @@ def run_submesh_pipeline(
     # Stage 2B: Parallel Subnet Arena + Transparent Quality Scoring + Error Propagation
     arena_result = None
     if req.enable_arena:
-        _notify("Stage 2B — Running parallel Subnet Arena & scoring (SN64 vs SN19)...")
-        pos_hint = brief.positioning_statement if brief else req.prompt[:180]
-        arena_prompt = (
-            f"Product: {req.business_name}\n"
-            f"Positioning Hint: {pos_hint}\n"
-            f"Audience: {req.target_audience}\n"
-            f"Live Evidence:\n{signals_context}"
-        )
-        sim_a = (
-            f"[Demo Simulation — Primary] 1) Positioning for {req.business_name} targeting {req.target_audience}: "
-            f"solve competitor gap around verifiable live data ({signals[0].url if signals else 'https://desearch.ai'}).\n"
-            "2) Launch benchmark brief & run A/B test.\n3) Measure conversion over 7 days."
-        )
-        sim_b = (
-            f"[Demo Simulation — Challenger] 1) Target {req.target_audience} pain points via rapid experimentation.\n"
-            "2) Ship transparent telemetry scorecard.\n3) Publish weekly evidence updates."
-        )
-        arena_result, arena_tel = active_router.run_arena(
-            task_label="Evidence-to-Action Strategy Comparison",
-            primary_key=req.primary_llm_subnet,
-            system_prompt=SYSTEM_ARENA_PROMPT,
-            user_prompt=arena_prompt,
-            simulated_a=sim_a,
-            simulated_b=sim_b,
-            execution_mode=req.execution_mode,
-            timeout_seconds=req.timeout_seconds,
-        )
-        telemetry.extend(arena_tel)
-
-        for t in arena_tel:
-            if t.status == "error":
-                errors.append(f"Arena SN{t.netuid} ({t.subnet_name}) failed: {t.detail}")
-
-        if arena_result.primary_status in {"live", "simulated"}:
-            arena_result.primary_score = score_arena_strategy(arena_result.primary_output, req, signals)
-        if arena_result.secondary_status in {"live", "simulated"}:
-            arena_result.secondary_score = score_arena_strategy(arena_result.secondary_output, req, signals)
-
-        p_total = arena_result.primary_score.total_score if arena_result.primary_score else -1.0
-        s_total = arena_result.secondary_score.total_score if arena_result.secondary_score else -1.0
-        if p_total >= 0 and s_total >= 0:
-            arena_result.recommended_winner = (
-                f"SN{arena_result.primary_netuid} ({arena_result.primary_subnet})"
-                if p_total >= s_total
-                else f"SN{arena_result.secondary_netuid} ({arena_result.secondary_subnet})"
-            )
-        elif p_total >= 0:
-            arena_result.recommended_winner = (
-                f"Only SN{arena_result.primary_netuid} ({arena_result.primary_subnet}) succeeded"
-            )
-        elif s_total >= 0:
-            arena_result.recommended_winner = (
-                f"Only SN{arena_result.secondary_netuid} ({arena_result.secondary_subnet}) succeeded"
-            )
+        if req.execution_mode == "live" and not active_router.can_run_live_arena():
+            _notify("Stage 2B — Skipping Subnet Arena (requires 2+ configured inference subnet keys in Live mode)...")
         else:
-            arena_result.recommended_winner = ""
+            _notify("Stage 2B — Running parallel Subnet Arena & scoring...")
+            pos_hint = brief.positioning_statement if brief else req.prompt[:180]
+            arena_prompt = (
+                f"Product: {req.business_name}\n"
+                f"Positioning Hint: {pos_hint}\n"
+                f"Audience: {req.target_audience}\n"
+                f"Live Evidence:\n{signals_context}"
+            )
+            sim_a = (
+                f"[Demo Simulation — Primary] 1) Positioning for {req.business_name} targeting {req.target_audience}: "
+                f"solve competitor gap around verifiable live data ({signals[0].url if signals else 'https://desearch.ai'}).\n"
+                "2) Launch benchmark brief & run A/B test.\n3) Measure conversion over 7 days."
+            )
+            sim_b = (
+                f"[Demo Simulation — Challenger] 1) Target {req.target_audience} pain points via rapid experimentation.\n"
+                "2) Ship transparent telemetry scorecard.\n3) Publish weekly evidence updates."
+            )
+            arena_result, arena_tel = active_router.run_arena(
+                task_label="Evidence-to-Action Strategy Comparison",
+                primary_key=req.primary_llm_subnet,
+                system_prompt=SYSTEM_ARENA_PROMPT,
+                user_prompt=arena_prompt,
+                simulated_a=sim_a,
+                simulated_b=sim_b,
+                execution_mode=req.execution_mode,
+                timeout_seconds=req.timeout_seconds,
+            )
+            telemetry.extend(arena_tel)
+
+            for t in arena_tel:
+                if t.status == "error":
+                    errors.append(f"Arena SN{t.netuid} ({t.subnet_name}) failed: {t.detail}")
+
+            if arena_result.primary_status in {"live", "simulated"}:
+                arena_result.primary_score = score_arena_strategy(arena_result.primary_output, req, signals)
+            if arena_result.secondary_status in {"live", "simulated"}:
+                arena_result.secondary_score = score_arena_strategy(arena_result.secondary_output, req, signals)
+
+            p_total = arena_result.primary_score.total_score if arena_result.primary_score else -1.0
+            s_total = arena_result.secondary_score.total_score if arena_result.secondary_score else -1.0
+            if p_total >= 0 and s_total >= 0:
+                arena_result.recommended_winner = (
+                    f"SN{arena_result.primary_netuid} ({arena_result.primary_subnet})"
+                    if p_total >= s_total
+                    else f"SN{arena_result.secondary_netuid} ({arena_result.secondary_subnet})"
+                )
+            elif p_total >= 0:
+                arena_result.recommended_winner = (
+                    f"Only SN{arena_result.primary_netuid} ({arena_result.primary_subnet}) succeeded"
+                )
+            elif s_total >= 0:
+                arena_result.recommended_winner = (
+                    f"Only SN{arena_result.secondary_netuid} ({arena_result.secondary_subnet}) succeeded"
+                )
+            else:
+                arena_result.recommended_winner = ""
 
     # Stage 3: Generative Visual Asset (SN118 HeyDitto / Legacy Corcel)
     visual_asset = None
