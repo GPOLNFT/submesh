@@ -13,6 +13,7 @@ from subnets.health import SubnetHealthStatus
 _STATUS_PILL_CLASS = {
     "live": "sm-pill-cyan",
     "cyan": "sm-pill-cyan",
+    "violet": "sm-pill-violet",
     "verified_live": "sm-pill-cyan",
     "fallback_live": "sm-pill-amber",
     "no_balance": "sm-pill-amber",

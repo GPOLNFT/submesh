@@ -1,0 +1,60 @@
+# SubMesh Pitch Deck (2026 Bittensor Global Hackathon, Track 3)
+
+---
+
+## Slide 1: One Question In. Verified Launch Plan Out.
+- **Project:** SubMesh
+- **Category:** Track 3, Build with Bittensor Subnets
+- **One-Sentence Clarity:** Ask one business question and get a launch strategy backed by live market proof, side-by-side Bittensor AI comparisons, and automatic backup routing.
+- **Links:** Live App (`submesh-bittensor.streamlit.app`) | GitHub (`GPOLNFT/submesh`) | Demo Video (`2m 26s`)
+
+---
+
+## Slide 2: The Problem Small Teams Face Today
+1. **No Proof Behind AI Claims:** Standard chatbots answer confidently using outdated training weights and rarely stop when search fails.
+2. **Single-Model Blind Spot:** Founders only get one response with zero way to compare clarity, audience fit, or actionability before spending money.
+3. **Fragile APIs:** When a single AI endpoint rate-limits or hits a paywall, work halts with dead screens.
+
+---
+
+## Slide 3: The SubMesh Solution
+SubMesh coordinates specialized Bittensor subnets inside one decision studio:
+- **Search & Proof (`SN22` DeSearch):** Pulls live Web, X, and Reddit market signals when funded, with a Strict 402 Guard so it never invents sources.
+- **Side-by-Side Comparison (`SN4` Sybil Hub vs `SN118` HeyDitto):** Runs two independent subnets on the exact same brief and scores both across a 5-axis rubric.
+- **Multi-Hop Backup Switching:** Automatically cascades (`SN4 -> SN118 -> SN64 -> SN19`) if any subnet fails or times out.
+- **Shareable Deliverables:** Exports complete PDF, HTML, and Markdown briefs with target personas, citations, Arena comparisons, and exact cost/speed logs.
+
+---
+
+## Slide 4: Why Bittensor Subnets Matter Here
+SubMesh is not a wrapper around one centralized API:
+- Every subnet competes on specialization: **SN22** for real-time search, **SN4** for confidential inference, **SN118** for multi-model routing & visuals, **SN64** for open-weight serverless inference, and **SN19** for low-latency fallback.
+- On-chain discovery via **Finney Public RPC** and **Taostats Gamma** (`/v1/gamma/services` + `/v1/gamma/service-urls`) proves real ecosystem demand and live endpoint reachability.
+
+---
+
+## Slide 5: Engineering Verification & Honesty
+- **24/24 Automated CI Tests:** Verified locally (Python 3.14) and via GitHub Actions (Python 3.12).
+- **3-Way Cost Accounting:** Clearly distinguishes `Actual` provider billing, `Estimated` token-rate pricing (via Chutes `/v1/models`), and `Unknown` costs.
+- **Zero-Cost Health Diagnostics:** Uses `GET /desearch/balance` for SN22 so ping checks never burn paid search credits.
+- **1-Click Recovery & Showcase:** Unfunded `402` errors offer 1-click continuation on live `SN4 + SN118`, and anyone can inspect a real captured live run with zero API setup.
+
+---
+
+## Slide 6: Who Pays & Business Model
+- **Target Customers:** Early-stage founders, indie SaaS startups, and lean marketing agencies managing sub-$5,000/mo launch budgets.
+- **Revenue Tiers:**
+  - **Free Workspace:** Offline Demo, keyless Finney RPC, SN64 model catalog, and captured live showcases.
+  - **Pro ($29/mo):** Multi-subnet orchestration, unlimited Arena comparisons, and PDF/HTML/Markdown exports.
+  - **Team Credits ($99/mo + metered spend):** Shared workspaces with metered Bittensor subnet usage billed transparently.
+
+---
+
+## Slide 7: Go-To-Market & Milestones
+- **Completed (Dec 8 to Dec 19, 2026):** Core multi-subnet router, Obsidian SaaS UI, live SN4+SN118 showcase, Taostats Gamma service-url explorer, 2m 26s narrated demo video, Streamlit Cloud deployment, and HackQuest Track 3 submission.
+- **Next Steps Before Final Judging (Dec 20 to Jan 12, 2027):** Fund SN22 & SN64 test credits for a 100% live 4+ subnet grounded showcase run, gather 5 to 10 founder pilot briefs, and refresh screenshots and video with cited live URLs.
+
+---
+
+## Slide 8: Summary
+**SubMesh** makes decentralized AI usable for real business decisions: honest sources, competitive second opinions, automatic failover, and verifiable outputs in under 20 seconds.

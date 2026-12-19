@@ -716,6 +716,8 @@ def test_taostats_gamma_services_service_urls_and_desearch_model() -> None:
 
     rows, msg, _ = fetch_gamma_services_via_taostats("tao_test", transport=httpx.MockTransport(gamma_handler))
     assert any(r.get("record_type") == "gamma_spend" for r in rows)
+    assert any(r.get("record_type") == "service_url" for r in rows)
+    assert len(rows) == 2
     assert "1 published service URLs" in msg
 
     class FakeDesearchResponse(BaseModel):
@@ -733,14 +735,15 @@ def test_taostats_gamma_services_service_urls_and_desearch_model() -> None:
     assert sdk_cost == 0.0021
 
 
-def test_full_exports_showcase_fixture_and_cyan_pill() -> None:
-    pill_html = status_pill("cyan", "Evidence Ready")
-    assert "sm-pill-cyan" in pill_html
+def test_full_exports_showcase_fixture_and_pills() -> None:
+    assert "sm-pill-cyan" in status_pill("cyan", "Evidence Ready")
+    assert "sm-pill-violet" in status_pill("violet", "Key Set")
 
     showcase_path = Path(__file__).resolve().parent.parent / "data" / "showcase_run.json"
     showcase = SubMeshRunResult.model_validate_json(showcase_path.read_text(encoding="utf-8"))
     assert showcase.brief is not None
     assert showcase.arena is not None
+    assert showcase.request.budget_note == "Seed launch · $1,000/mo"
 
     md_doc = render_markdown_report(showcase)
     html_doc = render_html_report(showcase)

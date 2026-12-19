@@ -90,14 +90,17 @@ def _run_quick_sample(runtime_keys: dict[str, str]) -> None:
     """Run a 1-click sample using the best available mode so no page is a dead end."""
     active_inf = configured_inference_keys(runtime_keys)
     has_live_ai = bool(active_inf)
+    has_sn22 = bool(get_api_key("DESEARCH_API_KEY", runtime_keys))
+    sn22_health = st.session_state.get("health_map", {}).get("desearch")
+    use_sn22 = has_sn22 and (not sn22_health or sn22_health.status != "no_balance")
     req = CampaignRequest(
         business_name="KavaFlow",
         prompt=SCENARIO_PRESETS["KavaFlow (Specialty Coffee Kit)"]["prompt"],
         target_audience="Remote engineers & indie founders",
         budget_note="Seed launch · $2,500/mo",
         execution_mode="live" if has_live_ai else "demo",
-        skip_web_search=has_live_ai,
-        allow_evidence_free=has_live_ai,
+        skip_web_search=not use_sn22,
+        allow_evidence_free=not use_sn22,
         primary_llm_subnet=active_inf[0] if active_inf else "sybil",  # type: ignore[arg-type]
         enable_arena=(len(active_inf) >= 2) or not has_live_ai,
         enable_visuals=bool(get_api_key("HEYDITTO_API_KEY", runtime_keys)) or not has_live_ai,
@@ -130,14 +133,16 @@ def _render_studio_view(runtime_keys: dict[str, str]) -> None:
 
     active_preset = st.session_state.get("preset_active", SCENARIO_PRESETS["KavaFlow (Specialty Coffee Kit)"])
 
-    mode_options = ["live_ai", "live_full", "demo"]
+    sn22_health = st.session_state.get("health_map", {}).get("desearch")
+    sn22_funded = has_sn22 and (sn22_health is not None and sn22_health.status == "verified_live")
+    mode_options = ["live_full", "live_ai", "demo"]
     mode_labels = {
-        "live_ai": "Live AI & Visuals (SN4 + SN118, No Paid Web Search) [Recommended]",
-        "live_full": "Full Grounded Run (Requires Funded SN22 DeSearch Credit + Multi-AI)",
+        "live_full": "Full Grounded Run (SN22 Web Search + Multi-AI)",
+        "live_ai": "Live AI & Visuals (SN4 + SN118, No Paid Web Search)",
         "demo": "Offline Demo Preview (No Keys Needed)",
     }
-    # Always put the reliable Live SN4+SN118 happy path first when inference keys exist; demo if 0 keys
-    default_mode_idx = 0 if has_live_ai else (1 if has_sn22 else 2)
+    # Prefer Full Grounded Run when funded SN22 is verified; Live AI when inference keys exist; Demo when 0 keys
+    default_mode_idx = 0 if sn22_funded else (1 if has_live_ai else 2)
 
     with st.form("submesh_studio_form"):
         run_profile = st.selectbox(
@@ -451,8 +456,16 @@ def _render_network_view(runtime_keys: dict[str, str], health_map: dict[str, Sub
 
     if "gamma_msg" in st.session_state:
         st.info(st.session_state["gamma_msg"])
-        if st.session_state.get("gamma_rows"):
-            st.dataframe(pd.DataFrame(st.session_state["gamma_rows"]), use_container_width=True, hide_index=True)
+        gamma_rows = st.session_state.get("gamma_rows") or []
+        if gamma_rows:
+            url_rows = [{k: v for k, v in r.items() if k != "record_type"} for r in gamma_rows if r.get("record_type") == "service_url"]
+            spend_rows = [{k: v for k, v in r.items() if k != "record_type"} for r in gamma_rows if r.get("record_type") != "service_url"]
+            if url_rows:
+                st.markdown("**Published Gamma Service URLs (`/v1/gamma/service-urls`)**")
+                st.dataframe(pd.DataFrame(url_rows), use_container_width=True, hide_index=True)
+            if spend_rows:
+                st.markdown("**Gamma Spend Analytics (`/v1/gamma/services`)**")
+                st.dataframe(pd.DataFrame(spend_rows), use_container_width=True, hide_index=True)
 
 
 def _render_settings_view(runtime_keys: dict[str, str]) -> None:
@@ -576,6 +589,9 @@ def main() -> None:
     any_live = len(configured_all) > 0
     mode_lbl = "LIVE READY" if any_live else "DEMO PREVIEW"
     page = render_sidebar_brand(mode_lbl, runtime_keys, health_map)
+    if st.session_state.get("last_page") and st.session_state["last_page"] != page:
+        st.session_state["last_banner"] = ""
+    st.session_state["last_page"] = page
 
     page_meta = {
         "Intelligence Studio": (

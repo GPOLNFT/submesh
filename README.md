@@ -71,6 +71,29 @@ flowchart LR
 
 ---
 
+## Why Bittensor Subnets & Competitive Advantage
+
+Centralized chatbots lock you into one provider, hide sources when search fails, and stop when a single API slows down. SubMesh turns Bittensor's specialized subnet ecosystem into one coherent decision workflow:
+
+| Alternative | Live Market Proof | Second Opinion | Outage / Paywall Backup | Cost Audit Trail |
+| --- | --- | --- | --- | --- |
+| **Single AI Chat (ChatGPT / Claude)** | Model-dependent, often stale | Single model guess | Breaks if vendor stalls | Flat monthly black box |
+| **Search Wrappers (Perplexity)** | Web links only | Single synthesis pass | No cross-provider failover | Opaque per-query cost |
+| **SubMesh (Track 3 Multi-Subnet)** | `SN22` DeSearch + Strict 402 Guard | `SN4` vs `SN118` Arena Scoring | Multi-hop `SN4 -> SN118 -> SN64 -> SN19` | `Actual / Estimated / Unknown` per step |
+
+---
+
+## Target Market & Go-To-Market Plan
+
+- **Who Buys First:** Early-stage SaaS founders, lean product teams, and Web3 growth agencies launching campaigns under $5,000/mo budgets who need fast competitor gaps and launch assets without agency retainers.
+- **Pricing & Unit Economics:**
+  - **Free Tier:** Offline Demo Preview, keyless Bittensor Finney RPC diagnostics, SN64 model catalog, and captured live showcases.
+  - **Pro Workspace ($29/mo):** Multi-subnet orchestration, unlimited Arena comparisons, white-label PDF/HTML briefs, and usage ledger exports.
+  - **Team Credits ($99/mo + metered SN22/SN64/SN118 spend):** Shared workspace seats and funded Gamma/inference credits billed transparently with zero hidden markup.
+- **Distribution Channels:** Founder-led teardown threads on X, Bittensor ecosystem community showcases, and direct product trials via [submesh-bittensor.streamlit.app](https://submesh-bittensor.streamlit.app/).
+
+---
+
 ## 90-Second Demo Walkthrough
 
 1. **Zero-Key Instant Preview (20s):** Open **Intelligence Studio**, keep the sample preset (`KavaFlow`), or click **Load Live Showcase (SN4 + SN118)** to inspect a real captured live run (`PulseDesk AI`) with zero API setup.
@@ -115,6 +138,8 @@ pytest -v
 ## Documentation & Roadmap
 
 - [Project Proposal (Checkpoint #1)](./docs/PROPOSAL.md)
+- [Pitch Deck (8-Slide Overview)](./docs/PITCH_DECK.md)
+- [HackQuest Submission Copy & Checklist](./docs/HACKQUEST_SUBMISSION.md)
 - **Dec 8 to Dec 13, 2026:** Core Python architecture, Multi-Subnet Router, Obsidian SaaS Command Center UI, automated CI suite.
 - **Dec 14 to Dec 22, 2026 (Checkpoint #2):** Live subnet verification (`SN4`, `SN118`, `SN22`, `SN64`, `Taostats`, `Finney RPC`), 3-way cost accounting, parallel health diagnostics, captured live showcase fixture, full exports, and 24/24 tests.
 - **Dec 23 to Jan 12, 2027 (Final Submission):** Hosted live demo deployment, 2 to 3 minute walkthrough video, pitch deck, and final HackQuest submission.

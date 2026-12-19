@@ -12,6 +12,7 @@ ENV/
 # Secrets & Environment
 .env
 .env.local
+.streamlit/secrets.toml
 *.pem
 *.key
 

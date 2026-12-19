@@ -53,10 +53,11 @@ def _find_unicode_ttf() -> tuple[str, str | None] | None:
 
 
 def _pdf_safe(text: str, *, unicode_font_active: bool) -> str:
-    """Keep full Unicode when a TTF font is loaded; transliterate only for core Helvetica."""
+    """Keep full Unicode when a TTF font is loaded, stripping glyphs missing from TTF metrics."""
+    cleaned = text.replace("⚠️", "[!]").replace("⚠", "[!]").replace("\ufe0f", "")
     if unicode_font_active:
-        return text
-    translated = text.translate(_TR_MAP)
+        return cleaned
+    translated = cleaned.translate(_TR_MAP)
     return translated.encode("latin-1", "replace").decode("latin-1")
 
 

@@ -121,6 +121,7 @@ def fetch_gamma_services_via_taostats(
             return [], f"Taostats HTTP {svc_resp.status_code}: {svc_resp.text[:220]}", elapsed_ms
 
         rows: list[dict[str, Any]] = []
+        spend_count = 0
         if svc_resp.status_code < 400:
             svc_json = svc_resp.json()
             svc_rows = svc_json.get("data", svc_json) if isinstance(svc_json, dict) else svc_json
@@ -128,19 +129,21 @@ def fetch_gamma_services_via_taostats(
                 for item in svc_rows:
                     if isinstance(item, dict):
                         rows.append({"record_type": "gamma_spend", **item})
+                        spend_count += 1
 
         url_count = 0
         if urls_resp.status_code < 400:
             urls_json = urls_resp.json()
             url_rows = urls_json.get("data", urls_json) if isinstance(urls_json, dict) else urls_json
             if isinstance(url_rows, list):
-                url_count = len(url_rows)
-                if not rows:
-                    rows = [{"record_type": "service_url", **u} for u in url_rows if isinstance(u, dict)]
+                for item in url_rows:
+                    if isinstance(item, dict):
+                        rows.append({"record_type": "service_url", **item})
+                        url_count += 1
 
         return (
             rows,
-            f"Fetched {len(rows)} Gamma spend records and {url_count} published service URLs from Taostats.",
+            f"Fetched {spend_count} Gamma spend records and {url_count} published service URLs from Taostats.",
             elapsed_ms,
         )
     except Exception as exc:
