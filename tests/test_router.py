@@ -39,9 +39,11 @@ from subnets.gamma_discovery import (
     fetch_chutes_live_models,
     fetch_finney_chain_status,
     fetch_gamma_services_via_taostats,
+    fetch_sn19_blockmachine_status,
 )
 from subnets.health import SubnetHealthStatus, check_all_subnets_health, check_subnet_health, is_sn22_search_ready
 from subnets.openai_subnet import OpenAICallResult, SubnetCallError, call_openai_compatible_subnet
+from subnets.public_web import fetch_public_web_signals
 from subnets.router import MultiSubnetRouter, RouterExecutionError
 from ui.components import status_pill
 
@@ -741,14 +743,22 @@ def test_full_exports_showcase_fixture_and_pills() -> None:
 
     showcase_path = Path(__file__).resolve().parent.parent / "data" / "showcase_run.json"
     showcase = SubMeshRunResult.model_validate_json(showcase_path.read_text(encoding="utf-8"))
+    assert showcase.evidence_status == "verified_live"
+    assert len(showcase.signals) >= 4
+    assert all(s.url.startswith("https://") for s in showcase.signals)
+    assert set(showcase.distinct_live_netuids) >= {4, 19, 118}
     assert showcase.brief is not None
     assert showcase.arena is not None
+    assert showcase.arena.primary_score is not None and showcase.arena.primary_score.evidence_support > 0
+    assert showcase.arena.secondary_score is not None and showcase.arena.secondary_score.evidence_support > 0
     assert showcase.request.budget_note == "Seed launch · $1,000/mo"
 
     md_doc = render_markdown_report(showcase)
     html_doc = render_html_report(showcase)
     pdf_bytes = render_pdf_report(showcase)
 
+    assert "UNGROUNDED" not in md_doc
+    assert "UNGROUNDED" not in html_doc
     assert "Target Personas" in md_doc
     assert "Subnet Arena" in md_doc
     assert "Generated At:" in md_doc
@@ -785,3 +795,60 @@ def test_auto_sn22_readiness_only_allows_verified_live() -> None:
     ready_live, out_live = is_sn22_search_ready({}, {"DESEARCH_API_KEY": "k"}, probe_fn=lambda _: live_probe)
     assert ready_live is True
     assert out_live is not None and out_live.balance_usd == 5.0
+
+
+def test_public_web_fallback_and_sn19_blockmachine_free_rpc() -> None:
+    def web_handler(req: httpx.Request) -> httpx.Response:
+        if "algolia" in str(req.url):
+            return httpx.Response(
+                200,
+                json={
+                    "hits": [
+                        {
+                            "title": "Support Triage Benchmark",
+                            "url": "https://news.example.com/triage",
+                            "created_at": "2026-12-10T10:00:00Z",
+                            "points": 42,
+                            "num_comments": 12,
+                        }
+                    ]
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "items": [
+                    {
+                        "full_name": "acme/open-triage",
+                        "html_url": "https://github.com/acme/open-triage",
+                        "updated_at": "2026-12-18T12:00:00Z",
+                        "stargazers_count": 320,
+                        "description": "Open support routing tool.",
+                    }
+                ]
+            },
+        )
+
+    sigs, _, msg = fetch_public_web_signals(
+        "PulseDesk AI",
+        "B2B customer support triage assistant",
+        transport=httpx.MockTransport(web_handler),
+    )
+    assert len(sigs) == 2
+    assert sigs[0].url == "https://news.example.com/triage"
+    assert sigs[1].url == "https://github.com/acme/open-triage"
+    assert "2 live dated web sources" in msg
+
+    def sn19_handler(req: httpx.Request) -> httpx.Response:
+        body = json.loads(req.content.decode("utf-8"))
+        if body["method"] == "system_chain":
+            return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": "Bittensor"})
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": 2, "result": {"number": "0x950648"}})
+
+    bm_info, bm_msg, _ = fetch_sn19_blockmachine_status(transport=httpx.MockTransport(sn19_handler))
+    assert bm_info["block_number"] == 0x950648
+    assert "SN19 Blockmachine" in bm_msg
+
+    free_nineteen = check_subnet_health("nineteen", runtime_keys={}, transport=httpx.MockTransport(sn19_handler))
+    assert free_nineteen.status == "verified_live"
+    assert "free JSON-RPC" in free_nineteen.detail

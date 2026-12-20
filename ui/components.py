@@ -181,31 +181,42 @@ def _node_style(status: str | None) -> tuple[str, str]:
 def render_animated_network_map(result: SubMeshRunResult) -> None:
     """Render an execution graph driven directly by real per-subnet telemetry."""
     by_netuid = {t.netuid: t for t in result.telemetry}
+    pub_web = by_netuid.get(0)
     sn22 = by_netuid.get(22)
     from config import SUBNET_REGISTRY
+
     primary_netuid = SUBNET_REGISTRY[result.request.primary_llm_subnet].netuid
-    # Pick secondary netuid actually logged in telemetry or default standby
-    arena_or_fb = [t.netuid for t in result.telemetry if t.netuid not in {22, 18, primary_netuid}]
+    arena_or_fb = [
+        t.netuid
+        for t in result.telemetry
+        if t.netuid not in {0, 22, 18, primary_netuid} and t.routing_path in {"arena", "fallback"}
+    ]
+    if not arena_or_fb:
+        arena_or_fb = [t.netuid for t in result.telemetry if t.netuid not in {0, 22, 18, primary_netuid}]
     fallback_netuid = arena_or_fb[0] if arena_or_fb else (64 if primary_netuid == 4 else 19)
     sn_pri = by_netuid.get(primary_netuid)
     sn_sec = by_netuid.get(fallback_netuid)
     sn18 = by_netuid.get(18) or (by_netuid.get(118) if any("Hero Visual" in t.step_name for t in result.telemetry) else None)
 
-    c22, l22 = _node_style(sn22.status if sn22 else None)
+    ev_node = pub_web if (pub_web and pub_web.status in {"live", "fallback_live"}) else sn22
+    ev_title = "Web Proof" if (pub_web and pub_web.status in {"live", "fallback_live"}) else "SN22"
+    ev_sub = "HN + GitHub" if (pub_web and pub_web.status in {"live", "fallback_live"}) else "DeSearch"
+
+    c22, l22 = _node_style(ev_node.status if ev_node else None)
     cp, lp = _node_style(sn_pri.status if sn_pri else None)
     cs, ls = _node_style(sn_sec.status if sn_sec else None)
     c18, l18 = _node_style(sn18.status if sn18 else ("live" if result.brief else "error" if result.errors else None))
 
-    lat22 = f"{sn22.latency_ms:.0f} ms" if sn22 else "—"
+    lat22 = f"{ev_node.latency_ms:.0f} ms" if ev_node else "—"
     latp = f"{sn_pri.latency_ms:.0f} ms" if sn_pri else "—"
     lats = f"{sn_sec.latency_ms:.0f} ms" if sn_sec else "—"
     lat18 = f"{sn18.latency_ms:.0f} ms" if sn18 else ("Export" if result.brief else "Halted")
     vis_net = f"SN{sn18.netuid}" if sn18 else "Export"
 
-    used_fallback = any(t.routing_path == "fallback" for t in result.telemetry)
+    used_fallback = any(t.routing_path == "fallback" and t.netuid > 0 for t in result.telemetry)
     p_cls = "flow-anim" if sn_pri and sn_pri.status in {"live", "simulated"} else ""
     s_cls = "flow-anim" if sn_sec and sn_sec.status in {"live", "fallback_live", "simulated"} else ""
-    e22_cls = "flow-anim" if sn22 and sn22.status in {"live", "simulated"} else ""
+    e22_cls = "flow-anim" if ev_node and ev_node.status in {"live", "fallback_live", "simulated"} else ""
 
     caption = (
         f"Execution Graph — Failover Activated (SN{primary_netuid} -> SN{fallback_netuid})"
@@ -231,8 +242,8 @@ def render_animated_network_map(result: SubMeshRunResult) -> None:
             '<text x="80" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">Decision Prompt</text>',
             f'<text x="80" y="103" fill="#94A3B8" font-size="11" text-anchor="middle">{html.escape(result.request.business_name[:16])}</text>',
             f'<rect x="240" y="56" width="155" height="64" rx="12" fill="#172434" stroke="{c22}" stroke-width="1.7"/>',
-            f'<text x="317" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN22 · {html.escape(l22)}</text>',
-            f'<text x="317" y="103" fill="{c22}" font-size="11" text-anchor="middle">DeSearch ({html.escape(lat22)})</text>',
+            f'<text x="317" y="83" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">{html.escape(ev_title)} · {html.escape(l22)}</text>',
+            f'<text x="317" y="103" fill="{c22}" font-size="11" text-anchor="middle">{html.escape(ev_sub)} ({html.escape(lat22)})</text>',
             f'<rect x="495" y="16" width="165" height="62" rx="12" fill="#172434" stroke="{cp}" stroke-width="1.7"/>',
             f'<text x="577" y="42" fill="#F8FAFC" font-size="13" font-weight="600" text-anchor="middle">SN{primary_netuid} · {html.escape(lp)}</text>',
             f'<text x="577" y="61" fill="{cp}" font-size="11" text-anchor="middle">Primary ({html.escape(latp)})</text>',

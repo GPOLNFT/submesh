@@ -34,7 +34,7 @@ SubMesh is not a wrapper around one centralized API:
 ---
 
 ## Slide 5: Engineering Verification & Honesty
-- **25/25 Automated CI Tests:** Verified locally (Python 3.14) and via GitHub Actions (Python 3.12).
+- **26/26 Automated CI Tests:** Verified locally (Python 3.14) and via GitHub Actions (Python 3.12), including strict grounded showcase checks (`signals >= 4`, `evidence_support > 0`).
 - **3-Way Cost Accounting:** Clearly distinguishes `Actual` provider billing, `Estimated` token-rate pricing (via Chutes `/v1/models`), and `Unknown` costs.
 - **Zero-Cost Health Diagnostics:** Uses `GET /desearch/balance` for SN22 so ping checks never burn paid search credits.
 - **1-Click Recovery & Showcase:** Unfunded `402` errors offer 1-click continuation on live `SN4 + SN118`, and anyone can inspect a real captured live run with zero API setup.
@@ -51,8 +51,8 @@ SubMesh is not a wrapper around one centralized API:
 ---
 
 ## Slide 7: Go-To-Market & Milestones
-- **Completed (Dec 8 to Dec 19, 2026):** Core multi-subnet router, Obsidian SaaS UI, live SN4+SN118 showcase, auto SN22 balance gating, Taostats Gamma service-url explorer, Streamlit Cloud deployment, 2m 26s demo video, and HackQuest submission.
-- **Next Steps Before Final Judging (Dec 20 to Jan 12, 2027):** Fund SN22 & SN64/SN19 test credits to capture a grounded multi-subnet showcase with live cited URLs, collect 5 to 10 founder pilot briefs, refresh video/screenshots, and post Checkpoint #3.
+- **Completed (Dec 8 to Dec 20, 2026):** Core multi-subnet router, Obsidian SaaS UI, grounded showcase (`Live Web Proof + SN4 + SN118 + SN19 Blockmachine`, 6 real URLs, `Evidence Support 25.5/30`), auto SN22 gating, Taostats Gamma explorer, Streamlit Cloud deployment with 6h keep-alive, 26/26 CI tests, demo video, and HackQuest submission.
+- **Optional Future Expansion:** Add funded SN22 and SN64/SN19 LLM credits for deeper proprietary X/Reddit signals and paid inference fallback, and onboard 5 to 10 founder pilot workspaces.
 
 ---
 

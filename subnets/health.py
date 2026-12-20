@@ -90,6 +90,29 @@ def check_subnet_health(
     spec = SUBNET_REGISTRY[key]
     api_key = get_api_key(spec.env_key, runtime_keys)
     if not api_key:
+        if spec.key == "nineteen":
+            started = time.perf_counter()
+            try:
+                with httpx.Client(timeout=5.0, transport=transport) as client:
+                    resp = client.post(
+                        "https://rpc.blockmachine.io/",
+                        json={"jsonrpc": "2.0", "id": 1, "method": "system_chain", "params": []},
+                    )
+                lat = round((time.perf_counter() - started) * 1000.0, 1)
+                if resp.status_code < 400:
+                    return SubnetHealthStatus(
+                        key=spec.key,
+                        name=spec.name,
+                        netuid=spec.netuid,
+                        status="verified_live",
+                        check_type="reachability_ping",
+                        latency_ms=lat,
+                        http_status=resp.status_code,
+                        detail="HTTP 200 OK (SN19 Blockmachine free JSON-RPC tier)",
+                        checked_at=now_str,
+                    )
+            except Exception:
+                pass
         return SubnetHealthStatus(
             key=spec.key,
             name=spec.name,

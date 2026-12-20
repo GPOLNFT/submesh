@@ -10,6 +10,7 @@ import httpx
 from config import TAOSTATS_BASE_URL
 
 FINNEY_PUBLIC_RPC = "https://bittensor-finney.api.onfinality.io/public"
+SN19_BLOCKMACHINE_RPC = "https://rpc.blockmachine.io/"
 CHUTES_MODELS_URL = "https://llm.chutes.ai/v1/models"
 
 
@@ -55,6 +56,37 @@ def fetch_finney_chain_status(
     except Exception as exc:
         elapsed_ms = round((time.perf_counter() - started) * 1000.0, 1)
         return {}, f"Finney RPC query failed: {exc}", elapsed_ms
+
+
+def fetch_sn19_blockmachine_status(
+    *,
+    timeout_seconds: float = 8.0,
+    transport: httpx.BaseTransport | None = None,
+) -> tuple[dict[str, Any], str, float]:
+    """Query Bittensor Subnet 19 (Blockmachine) free-tier JSON-RPC without an API key."""
+    started = time.perf_counter()
+    try:
+        with httpx.Client(timeout=timeout_seconds, transport=transport) as client:
+            chain_resp = client.post(
+                SN19_BLOCKMACHINE_RPC,
+                json={"jsonrpc": "2.0", "id": 1, "method": "system_chain", "params": []},
+            )
+            hdr_resp = client.post(
+                SN19_BLOCKMACHINE_RPC,
+                json={"jsonrpc": "2.0", "id": 2, "method": "chain_getHeader", "params": []},
+            )
+        elapsed_ms = round((time.perf_counter() - started) * 1000.0, 1)
+        if chain_resp.status_code >= 400 or hdr_resp.status_code >= 400:
+            return {}, f"SN19 Blockmachine RPC HTTP {chain_resp.status_code}/{hdr_resp.status_code}", elapsed_ms
+
+        chain_name = str(chain_resp.json().get("result", "Bittensor"))
+        block_hex = str(hdr_resp.json().get("result", {}).get("number", "0x0"))
+        block_number = int(block_hex, 16)
+        info = {"chain": chain_name, "block_number": block_number, "rpc_endpoint": SN19_BLOCKMACHINE_RPC}
+        return info, f"Verified {chain_name} block #{block_number:,} via SN19 Blockmachine free RPC.", elapsed_ms
+    except Exception as exc:
+        elapsed_ms = round((time.perf_counter() - started) * 1000.0, 1)
+        return {}, f"SN19 Blockmachine RPC failed: {exc}", elapsed_ms
 
 
 def fetch_chutes_live_models(

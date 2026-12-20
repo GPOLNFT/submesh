@@ -2,7 +2,7 @@ name: Keep Live Streamlit Demo Awake
 
 on:
   schedule:
-    - cron: "0 */10 * * *"
+    - cron: "0 */6 * * *"
   workflow_dispatch:
 
 jobs:
@@ -27,15 +27,18 @@ jobs:
               browser = p.chromium.launch(headless=True)
               page = browser.new_page(viewport={"width": 1280, "height": 800})
               page.goto(URL, wait_until="domcontentloaded", timeout=60000)
-              page.wait_for_timeout(4000)
+              page.wait_for_timeout(5000)
               wake_btn = page.get_by_role("button", name="Yes, get this app back up!")
               if wake_btn.count() > 0:
                   print("App was asleep, clicking wake button...")
                   wake_btn.first.click()
-                  page.wait_for_timeout(25000)
+                  page.wait_for_timeout(30000)
               page.wait_for_timeout(5000)
+              sleep_still = page.get_by_role("button", name="Yes, get this app back up!").count()
+              assert sleep_still == 0, "Streamlit app failed to wake up from sleep screen."
               title = page.title()
               body_len = len(page.inner_text("body"))
               print(f"Page title={title!r}, rendered_chars={body_len}")
+              assert body_len > 200, f"Unexpected empty app body: {body_len}"
               browser.close()
           EOF

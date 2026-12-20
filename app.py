@@ -50,6 +50,7 @@ st.set_page_config(
 )
 
 SHOWCASE_PATH = Path(__file__).resolve().parent / "data" / "showcase_run.json"
+MAX_PUBLIC_LIVE_RUNS = 6
 
 SCENARIO_PRESETS: dict[str, dict[str, str]] = {
     "KavaFlow (Specialty Coffee Kit)": {
@@ -86,7 +87,8 @@ def _load_showcase_run() -> None:
     result = SubMeshRunResult.model_validate_json(SHOWCASE_PATH.read_text(encoding="utf-8"))
     st.session_state["last_result"] = result
     st.session_state["last_banner"] = (
-        "Loaded captured live SN4 + SN118 run (PulseDesk AI). Inspect Arena, Ledger, or download the brief."
+        "Loaded live grounded run (PulseDesk AI: Live Web Proof + SN4 + SN118 + SN19). "
+        "Inspect Evidence Library, Arena, Ledger, or download the brief."
     )
     st.rerun()
 
@@ -127,6 +129,8 @@ def _run_quick_sample(runtime_keys: dict[str, str]) -> None:
         execution_mode="live" if has_live_ai else "demo",
         skip_web_search=not use_sn22,
         allow_evidence_free=not use_sn22,
+        allow_public_web_fallback=True,
+        verify_chain_anchor=True,
         primary_llm_subnet=active_inf[0] if active_inf else "sybil",  # type: ignore[arg-type]
         enable_arena=(len(active_inf) >= 2) or not has_live_ai,
         enable_visuals=bool(get_api_key("HEYDITTO_API_KEY", runtime_keys)) or not has_live_ai,
@@ -154,20 +158,20 @@ def _render_studio_view(runtime_keys: dict[str, str]) -> None:
     if p_col2.button("Load Scenario into Form", use_container_width=True):
         st.session_state["preset_active"] = SCENARIO_PRESETS[preset_choice]
         st.rerun()
-    if p_col3.button("Load Live Showcase (SN4 + SN118)", use_container_width=True):
+    if p_col3.button("Load Live Grounded Showcase", use_container_width=True):
         _load_showcase_run()
 
     active_preset = st.session_state.get("preset_active", SCENARIO_PRESETS["KavaFlow (Specialty Coffee Kit)"])
 
-    sn22_funded = _resolve_sn22_ready(runtime_keys)
+    _resolve_sn22_ready(runtime_keys)
     mode_options = ["live_full", "live_ai", "demo"]
     mode_labels = {
-        "live_full": "Full Grounded Run (SN22 Web Search + Multi-AI)",
-        "live_ai": "Live AI & Visuals (SN4 + SN118, No Paid Web Search)",
+        "live_full": "Live Grounded Run (Free Public Web Proof + SN4 & SN118 + SN19 RPC)",
+        "live_ai": "Live AI & Visuals (SN4 + SN118 Reasoning, No Web Search)",
         "demo": "Offline Demo Preview (No Keys Needed)",
     }
-    # Automatically choose Full Grounded Run when SN22 balance is verified_live
-    default_mode_idx = 0 if sn22_funded else (1 if has_live_ai else 2)
+    # Always default to Live Grounded Run when inference keys are configured ($0.00 fallback included)
+    default_mode_idx = 0 if has_live_ai else 2
 
     with st.form("submesh_studio_form"):
         run_profile = st.selectbox(
@@ -228,6 +232,16 @@ def _render_studio_view(runtime_keys: dict[str, str]) -> None:
             return
 
         is_demo = run_profile == "demo"
+        if not is_demo and not runtime_keys:
+            runs_used = int(st.session_state.get("public_live_runs", 0))
+            if runs_used >= MAX_PUBLIC_LIVE_RUNS:
+                st.warning(
+                    f"Session limit ({MAX_PUBLIC_LIVE_RUNS} hosted live runs) reached. "
+                    "Add your own keys under Settings & Keys or switch to Offline Demo Preview."
+                )
+                return
+            st.session_state["public_live_runs"] = runs_used + 1
+
         skip_search = run_profile == "live_ai"
         req = CampaignRequest(
             business_name=business_name.strip(),
@@ -237,6 +251,8 @@ def _render_studio_view(runtime_keys: dict[str, str]) -> None:
             execution_mode="demo" if is_demo else "live",
             skip_web_search=skip_search,
             allow_evidence_free=allow_evidence_free or skip_search,
+            allow_public_web_fallback=(run_profile == "live_full"),
+            verify_chain_anchor=(not is_demo),
             primary_llm_subnet=primary_subnet,
             enable_arena=enable_arena,
             enable_visuals=enable_visuals,
@@ -258,7 +274,7 @@ def _render_studio_view(runtime_keys: dict[str, str]) -> None:
 
     result: SubMeshRunResult | None = st.session_state.get("last_result")
     if not result:
-        st.info("Click **Create Verified Action Plan ->** above or **Load Live Showcase (SN4 + SN118)** to explore.")
+        st.info("Click **Create Verified Action Plan ->** above or **Load Live Grounded Showcase** to explore.")
         return
 
     render_animated_network_map(result)

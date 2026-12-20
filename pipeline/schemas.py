@@ -24,7 +24,15 @@ class CampaignRequest(BaseModel):
     )
     skip_web_search: bool = Field(
         default=False,
-        description="Skip SN22 web search intentionally (runs Live AI Synthesis, Arena & Visuals directly)",
+        description="Skip SN22 paid search intentionally",
+    )
+    allow_public_web_fallback: bool = Field(
+        default=False,
+        description="Use zero-cost live public web search (HN + GitHub) when SN22 is unavailable/unfunded",
+    )
+    verify_chain_anchor: bool = Field(
+        default=False,
+        description="Verify live Finney chain state via free-tier SN19 Blockmachine JSON-RPC",
     )
     primary_llm_subnet: Literal["sybil", "chutes", "heyditto", "nineteen"] = Field(default="sybil")
     enable_arena: bool = Field(default=True, description="Run SN64 vs SN19 side-by-side comparison")

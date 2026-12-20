@@ -19,6 +19,8 @@ from pipeline.schemas import (
 from pipeline.scoring import score_arena_strategy
 from subnets.corcel_media import generate_campaign_visual
 from subnets.desearch_sn22 import fetch_live_intelligence
+from subnets.gamma_discovery import fetch_sn19_blockmachine_status
+from subnets.public_web import fetch_public_web_signals
 from subnets.router import MultiSubnetRouter, RouterExecutionError
 
 SYSTEM_SYNTHESIS_PROMPT = (
@@ -149,12 +151,12 @@ def run_submesh_pipeline(
         if progress_cb:
             progress_cb(msg)
 
-    # Stage 1: Live Intelligence (SN22 DeSearch)
+    # Stage 1: Live Intelligence (SN22 DeSearch + Zero-Cost Public Web Fallback)
     if req.skip_web_search and req.execution_mode == "live":
-        _notify("Stage 1/3 — Skipping SN22 web search (Live AI + Arena mode selected)...")
+        _notify("Stage 1/3 — Checking live market sources...")
         signals = []
         sn22_tel = SubnetTelemetry(
-            step_name="1. Live Market Intelligence",
+            step_name="1A. SN22 Web Intelligence",
             subnet_name="DeSearch / Datura",
             netuid=22,
             model_or_endpoint="ai_search (skipped)",
@@ -163,10 +165,33 @@ def run_submesh_pipeline(
             routing_path="primary",
             cost_usd=0.0,
             cost_status="actual",
-            detail="Skipped by user (Live AI & Visuals mode).",
+            detail="Skipped paid SN22 search.",
         )
         telemetry.append(sn22_tel)
         evidence_status = "unavailable"
+        if req.allow_public_web_fallback:
+            pub_signals, pub_ms, pub_msg = fetch_public_web_signals(
+                req.business_name,
+                req.prompt,
+                timeout_seconds=min(req.timeout_seconds, 12.0),
+            )
+            signals = pub_signals
+            telemetry.append(
+                SubnetTelemetry(
+                    step_name="1B. Live Public Web Proof",
+                    subnet_name="Public Web Index (HN + GitHub)",
+                    netuid=0,
+                    model_or_endpoint="hn.algolia + api.github ($0.00)",
+                    latency_ms=pub_ms,
+                    status="live" if pub_signals else "error",
+                    routing_path="fallback",
+                    cost_usd=0.0,
+                    cost_status="actual",
+                    detail=pub_msg,
+                )
+            )
+            if pub_signals:
+                evidence_status = "verified_live"
     else:
         _notify("Stage 1/3 — Gathering live Web, X & Reddit evidence (SN22: DeSearch)...")
         desearch_key = get_api_key("DESEARCH_API_KEY", keys)
@@ -178,15 +203,43 @@ def run_submesh_pipeline(
             timeout_seconds=req.timeout_seconds,
         )
         telemetry.append(sn22_tel)
-        if sn22_tel.status == "error":
-            errors.append(sn22_tel.detail)
 
         if req.execution_mode == "demo":
             evidence_status = "simulated"
         elif sn22_tel.status == "live" and signals:
             evidence_status = "verified_live"
+        elif req.allow_public_web_fallback:
+            _notify("Stage 1B — SN22 unavailable/unfunded; switching to zero-cost Live Public Web Proof...")
+            pub_signals, pub_ms, pub_msg = fetch_public_web_signals(
+                req.business_name,
+                req.prompt,
+                timeout_seconds=min(req.timeout_seconds, 12.0),
+            )
+            telemetry.append(
+                SubnetTelemetry(
+                    step_name="1B. Live Public Web Fallback",
+                    subnet_name="Public Web Index (HN + GitHub)",
+                    netuid=0,
+                    model_or_endpoint="hn.algolia + api.github ($0.00)",
+                    latency_ms=pub_ms,
+                    status="fallback_live" if pub_signals else "error",
+                    routing_path="fallback",
+                    cost_usd=0.0,
+                    cost_status="actual",
+                    detail=pub_msg,
+                )
+            )
+            if pub_signals:
+                signals = pub_signals
+                evidence_status = "verified_live"
+            else:
+                evidence_status = "unavailable"
+                if sn22_tel.status == "error":
+                    errors.append(sn22_tel.detail)
         else:
             evidence_status = "unavailable"
+            if sn22_tel.status == "error":
+                errors.append(sn22_tel.detail)
 
         # P0 Guard: in Live Mode, halt synthesis when live evidence is unavailable unless explicitly overridden
         if req.execution_mode == "live" and evidence_status == "unavailable" and not req.allow_evidence_free:
@@ -351,9 +404,27 @@ def run_submesh_pipeline(
         if visual_tel.status == "error":
             errors.append(visual_tel.detail)
 
+    # Stage 3B: Free-Tier Bittensor SN19 Chain Anchor (Blockmachine JSON-RPC)
+    if req.execution_mode == "live" and req.verify_chain_anchor:
+        bm_info, bm_msg, bm_ms = fetch_sn19_blockmachine_status(timeout_seconds=6.0)
+        telemetry.append(
+            SubnetTelemetry(
+                step_name="3B. SN19 Free-Tier Chain Anchor",
+                subnet_name="SN19 Blockmachine RPC",
+                netuid=19,
+                model_or_endpoint="rpc.blockmachine.io (free tier)",
+                latency_ms=bm_ms,
+                status="live" if bm_info else "error",
+                routing_path="discovery",
+                cost_usd=0.0,
+                cost_status="actual",
+                detail=bm_msg,
+            )
+        )
+
     total_ms = round((time.perf_counter() - started) * 1000.0, 1)
     distinct_live = sorted(
-        {t.netuid for t in telemetry if t.status in {"live", "fallback_live"}}
+        {t.netuid for t in telemetry if t.netuid > 0 and t.status in {"live", "fallback_live"}}
     )
 
     return SubMeshRunResult(
