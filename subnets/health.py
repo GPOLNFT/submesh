@@ -5,7 +5,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import time
-from typing import Literal
+from typing import Callable, Literal
 from pydantic import BaseModel
 import httpx
 
@@ -185,3 +185,18 @@ def check_all_subnets_health(
     keys = [*SUBNET_REGISTRY.keys(), "taostats"]
     with ThreadPoolExecutor(max_workers=len(keys)) as pool:
         return list(pool.map(lambda k: check_subnet_health(k, runtime_keys), keys))
+
+
+def is_sn22_search_ready(
+    health_map: dict[str, SubnetHealthStatus] | None,
+    runtime_keys: dict[str, str] | None = None,
+    *,
+    probe_fn: Callable[[dict[str, str] | None], SubnetHealthStatus] | None = None,
+) -> tuple[bool, SubnetHealthStatus | None]:
+    """Return True only when SN22 has a key AND balance check confirms verified_live."""
+    if not get_api_key("DESEARCH_API_KEY", runtime_keys):
+        return False, None
+    existing = (health_map or {}).get("desearch")
+    if existing is None:
+        existing = probe_fn(runtime_keys) if probe_fn else check_subnet_health("desearch", runtime_keys)
+    return existing.status == "verified_live", existing

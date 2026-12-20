@@ -1,0 +1,41 @@
+name: Keep Live Streamlit Demo Awake
+
+on:
+  schedule:
+    - cron: "0 */10 * * *"
+  workflow_dispatch:
+
+jobs:
+  wake-demo:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Playwright Chromium
+        run: |
+          pip install playwright
+          playwright install chromium
+      - name: Visit and wake submesh-bittensor.streamlit.app
+        run: |
+          python - << 'EOF'
+          from playwright.sync_api import sync_playwright
+
+          URL = "https://submesh-bittensor.streamlit.app/"
+          with sync_playwright() as p:
+              browser = p.chromium.launch(headless=True)
+              page = browser.new_page(viewport={"width": 1280, "height": 800})
+              page.goto(URL, wait_until="domcontentloaded", timeout=60000)
+              page.wait_for_timeout(4000)
+              wake_btn = page.get_by_role("button", name="Yes, get this app back up!")
+              if wake_btn.count() > 0:
+                  print("App was asleep, clicking wake button...")
+                  wake_btn.first.click()
+                  page.wait_for_timeout(25000)
+              page.wait_for_timeout(5000)
+              title = page.title()
+              body_len = len(page.inner_text("body"))
+              print(f"Page title={title!r}, rendered_chars={body_len}")
+              browser.close()
+          EOF

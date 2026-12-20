@@ -24,7 +24,12 @@ from subnets.gamma_discovery import (
     fetch_finney_chain_status,
     fetch_gamma_services_via_taostats,
 )
-from subnets.health import SubnetHealthStatus, check_all_subnets_health
+from subnets.health import (
+    SubnetHealthStatus,
+    check_all_subnets_health,
+    check_subnet_health,
+    is_sn22_search_ready,
+)
 from subnets.openai_subnet import call_openai_compatible_subnet
 from ui.components import (
     render_animated_network_map,
@@ -86,13 +91,34 @@ def _load_showcase_run() -> None:
     st.rerun()
 
 
+@st.cache_data(ttl=120, show_spinner=False)
+def _cached_desearch_probe(desearch_key: str) -> dict[str, object]:
+    """Run zero-cost SN22 balance ping at most once per 120s per API key."""
+    status = check_subnet_health("desearch", runtime_keys={"DESEARCH_API_KEY": desearch_key})
+    return status.model_dump()
+
+
+def _resolve_sn22_ready(runtime_keys: dict[str, str]) -> bool:
+    """Resolve SN22 search readiness automatically on startup without paid search calls."""
+    health_map: dict[str, SubnetHealthStatus] = dict(st.session_state.get("health_map", {}))
+    ready, status = is_sn22_search_ready(
+        health_map,
+        runtime_keys,
+        probe_fn=lambda rk: SubnetHealthStatus.model_validate(
+            _cached_desearch_probe(get_api_key("DESEARCH_API_KEY", rk))
+        ),
+    )
+    if status is not None and "desearch" not in health_map:
+        health_map["desearch"] = status
+        st.session_state["health_map"] = health_map
+    return ready
+
+
 def _run_quick_sample(runtime_keys: dict[str, str]) -> None:
     """Run a 1-click sample using the best available mode so no page is a dead end."""
     active_inf = configured_inference_keys(runtime_keys)
     has_live_ai = bool(active_inf)
-    has_sn22 = bool(get_api_key("DESEARCH_API_KEY", runtime_keys))
-    sn22_health = st.session_state.get("health_map", {}).get("desearch")
-    use_sn22 = has_sn22 and (not sn22_health or sn22_health.status != "no_balance")
+    use_sn22 = _resolve_sn22_ready(runtime_keys)
     req = CampaignRequest(
         business_name="KavaFlow",
         prompt=SCENARIO_PRESETS["KavaFlow (Specialty Coffee Kit)"]["prompt"],
@@ -133,15 +159,14 @@ def _render_studio_view(runtime_keys: dict[str, str]) -> None:
 
     active_preset = st.session_state.get("preset_active", SCENARIO_PRESETS["KavaFlow (Specialty Coffee Kit)"])
 
-    sn22_health = st.session_state.get("health_map", {}).get("desearch")
-    sn22_funded = has_sn22 and (sn22_health is not None and sn22_health.status == "verified_live")
+    sn22_funded = _resolve_sn22_ready(runtime_keys)
     mode_options = ["live_full", "live_ai", "demo"]
     mode_labels = {
         "live_full": "Full Grounded Run (SN22 Web Search + Multi-AI)",
         "live_ai": "Live AI & Visuals (SN4 + SN118, No Paid Web Search)",
         "demo": "Offline Demo Preview (No Keys Needed)",
     }
-    # Prefer Full Grounded Run when funded SN22 is verified; Live AI when inference keys exist; Demo when 0 keys
+    # Automatically choose Full Grounded Run when SN22 balance is verified_live
     default_mode_idx = 0 if sn22_funded else (1 if has_live_ai else 2)
 
     with st.form("submesh_studio_form"):
@@ -582,6 +607,7 @@ def main() -> None:
     """Application entrypoint."""
     inject_theme()
     runtime_keys = _runtime_keys()
+    _resolve_sn22_ready(runtime_keys)
     health_map: dict[str, SubnetHealthStatus] = st.session_state.get("health_map", {})
     result: SubMeshRunResult | None = st.session_state.get("last_result")
 

@@ -40,7 +40,7 @@ from subnets.gamma_discovery import (
     fetch_finney_chain_status,
     fetch_gamma_services_via_taostats,
 )
-from subnets.health import check_all_subnets_health, check_subnet_health
+from subnets.health import SubnetHealthStatus, check_all_subnets_health, check_subnet_health, is_sn22_search_ready
 from subnets.openai_subnet import OpenAICallResult, SubnetCallError, call_openai_compatible_subnet
 from subnets.router import MultiSubnetRouter, RouterExecutionError
 from ui.components import status_pill
@@ -755,3 +755,33 @@ def test_full_exports_showcase_fixture_and_pills() -> None:
     assert "Target Personas" in html_doc
     assert "Subnet Arena" in html_doc
     assert pdf_bytes.startswith(b"%PDF-")
+
+
+def test_auto_sn22_readiness_only_allows_verified_live() -> None:
+    assert is_sn22_search_ready({}, runtime_keys={}) == (False, None)
+
+    for status_name in ("no_balance", "auth_error", "offline"):
+        probed = SubnetHealthStatus(
+            key="desearch",
+            name="DeSearch / Datura",
+            netuid=22,
+            status=status_name,  # type: ignore[arg-type]
+            check_type="balance_check",
+            checked_at="2026-12-20 00:00:00 UTC",
+        )
+        ready, out = is_sn22_search_ready({}, {"DESEARCH_API_KEY": "k"}, probe_fn=lambda _: probed)
+        assert ready is False
+        assert out is not None and out.status == status_name
+
+    live_probe = SubnetHealthStatus(
+        key="desearch",
+        name="DeSearch / Datura",
+        netuid=22,
+        status="verified_live",
+        check_type="balance_check",
+        balance_usd=5.0,
+        checked_at="2026-12-20 00:00:00 UTC",
+    )
+    ready_live, out_live = is_sn22_search_ready({}, {"DESEARCH_API_KEY": "k"}, probe_fn=lambda _: live_probe)
+    assert ready_live is True
+    assert out_live is not None and out_live.balance_usd == 5.0
