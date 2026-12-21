@@ -8,6 +8,7 @@ import streamlit as st
 
 from config import SUBNET_REGISTRY, get_api_key
 from pipeline.schemas import ArenaComparison, SearchSignal, SubMeshRunResult
+from pipeline.scoring import classify_signal_freshness
 from subnets.health import SubnetHealthStatus
 
 _STATUS_PILL_CLASS = {
@@ -284,6 +285,8 @@ def render_evidence_cards(signals: list[SearchSignal]) -> None:
             if sig.category in cat_map
             else ""
         )
+        fresh_label, fresh_tone = classify_signal_freshness(sig.published_at)
+        fresh_badge = " " + status_pill(fresh_tone, fresh_label)
         link_html = (
             f'<a href="{html.escape(sig.url)}" target="_blank">Open Source ↗</a>'
             if sig.url
@@ -291,7 +294,7 @@ def render_evidence_cards(signals: list[SearchSignal]) -> None:
         )
         cards_html.append(
             f'<div class="ev-card">'
-            f'<div>{src_badge}{cat_badge}</div>'
+            f'<div>{src_badge}{cat_badge}{fresh_badge}</div>'
             f'<div class="ev-title">{html.escape(sig.title)}</div>'
             f'<div class="ev-snippet">{html.escape(sig.snippet)}</div>'
             f'<div class="ev-meta"><span>Date: {html.escape(sig.published_at or "n/a")}</span>{link_html}</div>'

@@ -102,6 +102,7 @@ class CampaignBrief(BaseModel):
     ad_angles: list[str] = Field(default_factory=list)
     seven_day_plan: list[str] = Field(default_factory=list)
     cited_urls: list[str] = Field(default_factory=list)
+    related_urls: list[str] = Field(default_factory=list)
     image_prompt: str
 
 

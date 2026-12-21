@@ -92,9 +92,9 @@ def _simulated_brief_json(req: CampaignRequest, signals: list[SearchSignal]) -> 
 
 
 def _reconcile_brief_cited_urls(brief: CampaignBrief, signals: list[SearchSignal]) -> CampaignBrief:
-    """Ensure brief.cited_urls only contains verified signal URLs (never LLM-invented links)."""
+    """Keep verified direct citations in cited_urls; place un-cited backup signals in related_urls."""
     if not signals:
-        return brief.model_copy(update={"cited_urls": []})
+        return brief.model_copy(update={"cited_urls": [], "related_urls": []})
 
     verified_urls: list[str] = []
     seen: set[str] = set()
@@ -106,15 +106,18 @@ def _reconcile_brief_cited_urls(brief: CampaignBrief, signals: list[SearchSignal
                 seen.add(sig.url)
                 break
 
-    if not verified_urls:
-        for sig in signals:
-            if sig.url and sig.url not in seen:
-                verified_urls.append(sig.url)
-                seen.add(sig.url)
-            if len(verified_urls) >= 4:
-                break
+    if verified_urls:
+        return brief.model_copy(update={"cited_urls": verified_urls, "related_urls": []})
 
-    return brief.model_copy(update={"cited_urls": verified_urls})
+    related_urls: list[str] = []
+    for sig in signals:
+        if sig.url and sig.url not in seen:
+            related_urls.append(sig.url)
+            seen.add(sig.url)
+        if len(related_urls) >= 4:
+            break
+
+    return brief.model_copy(update={"cited_urls": [], "related_urls": related_urls})
 
 
 def _parse_brief_strict(raw_text: str) -> CampaignBrief:

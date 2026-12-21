@@ -31,7 +31,7 @@ def _isolate_env(monkeypatch: pytest.MonkeyPatch) -> None:
 from config import LEGACY_CORCEL_SPEC, SUBNET_REGISTRY, SubnetSpec
 from pipeline.report import render_html_report, render_markdown_report, render_pdf_report
 from pipeline.schemas import CampaignBrief, CampaignRequest, SearchSignal, SubMeshRunResult, SubnetTelemetry
-from pipeline.scoring import score_arena_strategy
+from pipeline.scoring import classify_signal_freshness, score_arena_strategy
 from pipeline.workflow import _build_cost_summary, _reconcile_brief_cited_urls, run_submesh_pipeline
 from subnets.corcel_media import _demo_svg_preview, generate_campaign_visual
 from subnets.desearch_sn22 import _clean_url, fetch_live_intelligence, normalize_desearch_payload
@@ -749,6 +749,8 @@ def test_full_exports_showcase_fixture_and_pills() -> None:
     assert all("devblogs." not in s.url for s in showcase.signals)
     assert all(s.category in {"commercial", "oss", "community"} for s in showcase.signals)
     assert set(showcase.brief.cited_urls).issubset({s.url for s in showcase.signals})
+    assert (set(showcase.brief.cited_urls) | set(showcase.brief.related_urls)).issubset({s.url for s in showcase.signals})
+    assert len(showcase.brief.cited_urls) + len(showcase.brief.related_urls) > 0
     assert "Near-Tie" in showcase.arena.recommended_winner
     assert all(datetime.strptime(s.published_at, "%Y-%m-%d") >= datetime(2025, 6, 1) for s in showcase.signals)
     assert showcase.distinct_live_netuids == [4, 118]
@@ -767,9 +769,11 @@ def test_full_exports_showcase_fixture_and_pills() -> None:
     assert "UNGROUNDED" not in html_doc
     assert "Chain Anchor:** SN19" in md_doc
     assert "Target Personas" in md_doc
+    assert "Related Verified Sources" in md_doc
     assert "Subnet Arena" in md_doc
     assert "Generated At:" in md_doc
     assert "Target Personas" in html_doc
+    assert "Related Verified Sources" in html_doc
     assert "Subnet Arena" in html_doc
     assert pdf_bytes.startswith(b"%PDF-")
 
@@ -1036,11 +1040,21 @@ def test_cited_urls_integrity_and_arena_unverified_url_penalty() -> None:
     )
     cleaned = _reconcile_brief_cited_urls(raw_brief, sigs)
     assert cleaned.cited_urls == ["https://auxx.ai"]
+    assert cleaned.related_urls == []
 
     all_fake = raw_brief.model_copy(update={"cited_urls": ["https://www.producthunt.com/products/hallucinated"]})
     backfilled = _reconcile_brief_cited_urls(all_fake, sigs)
-    assert backfilled.cited_urls == ["https://auxx.ai", "https://heydeacon.com"]
-    assert _reconcile_brief_cited_urls(raw_brief, []).cited_urls == []
+    assert backfilled.cited_urls == []
+    assert backfilled.related_urls == ["https://auxx.ai", "https://heydeacon.com"]
+    empty_clean = _reconcile_brief_cited_urls(raw_brief, [])
+    assert empty_clean.cited_urls == [] and empty_clean.related_urls == []
+
+    ref = datetime(2026, 12, 20, tzinfo=timezone.utc)
+    assert classify_signal_freshness("2026-12-10", now_utc=ref)[0] == "VERY FRESH"
+    assert classify_signal_freshness("2026-10-15", now_utc=ref)[0] == "RECENT"
+    assert classify_signal_freshness("2026-08-01", now_utc=ref)[0] == "AGING"
+    assert classify_signal_freshness("2025-11-01", now_utc=ref)[0] == "HISTORICAL"
+    assert classify_signal_freshness("2024-01-01", now_utc=ref)[0] == "STALE / UNDATED"
 
     base_text = (
         "1) PulseDesk AI targets SaaS support leads using customer support routing from https://auxx.ai.\n"

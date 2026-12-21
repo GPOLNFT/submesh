@@ -53,6 +53,30 @@ def _parse_signal_date(raw_date: str) -> datetime | None:
     return None
 
 
+def classify_signal_freshness(
+    published_at: str,
+    *,
+    now_utc: datetime | None = None,
+) -> tuple[str, str]:
+    """Classify signal age into a clear freshness tier label and UI pill tone."""
+    dt = _parse_signal_date(published_at)
+    if dt is None:
+        return "STALE / UNDATED", "error"
+    ref_now = now_utc or datetime.now(timezone.utc)
+    if dt > ref_now + timedelta(days=1):
+        return "STALE / UNDATED", "error"
+    age_days = max(0, (ref_now - dt).days)
+    if age_days <= 30:
+        return "VERY FRESH", "cyan"
+    if age_days <= 90:
+        return "RECENT", "cyan"
+    if age_days <= 180:
+        return "AGING", "fallback_live"
+    if age_days <= 540:
+        return "HISTORICAL", "simulated"
+    return "STALE / UNDATED", "error"
+
+
 def _freshness_score(
     signals: list[SearchSignal],
     *,

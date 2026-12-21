@@ -136,6 +136,8 @@ def render_markdown_report(result: SubMeshRunResult) -> str:
         )
         if b.cited_urls:
             lines.extend(["## Cited Evidence URLs", *[f"- {u}" for u in b.cited_urls], ""])
+        if b.related_urls:
+            lines.extend(["## Related Verified Sources", *[f"- {u}" for u in b.related_urls], ""])
 
     if result.arena:
         a = result.arena
@@ -223,6 +225,7 @@ def render_html_report(result: SubMeshRunResult) -> str:
     brief_html = ""
     if b:
         cited_html = f"<h2>Cited Evidence URLs</h2><ul>{_li(b.cited_urls)}</ul>" if b.cited_urls else ""
+        related_html = f"<h2>Related Verified Sources</h2><ul>{_li(b.related_urls)}</ul>" if b.related_urls else ""
         personas_html = f"<h2>Target Personas</h2><ul>{_li(b.target_personas)}</ul>" if b.target_personas else ""
         brief_html = f"""
         <h2>Executive Summary</h2>
@@ -241,6 +244,7 @@ def render_html_report(result: SubMeshRunResult) -> str:
         <h2>7-Day Execution Plan</h2>
         <ul>{_li(b.seven_day_plan)}</ul>
         {cited_html}
+        {related_html}
         """
 
     arena_html = ""
@@ -379,6 +383,7 @@ def render_pdf_report(result: SubMeshRunResult) -> bytes:
             ("Ad Angles", b.ad_angles),
             ("7-Day Execution Plan", b.seven_day_plan),
             ("Cited Evidence URLs", b.cited_urls),
+            ("Related Verified Sources", b.related_urls),
         ]:
             if items:
                 _heading(label)
