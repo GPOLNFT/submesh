@@ -10,7 +10,7 @@ Single AI chats often invent outdated strategy advice without showing where fact
 Built for the **2026 Bittensor Global Hackathon (HackQuest)**, **Track 3: Build with Bittensor Subnets**.
 
 - **Try It Live:** [submesh-bittensor.streamlit.app](https://submesh-bittensor.streamlit.app/)
-- **2m 26s Walkthrough Video:** [Watch Demo MP4](https://assets.hackquest.io/hackathons/projects/demoVideo/GRqShxvXUy_Cz-fDVTZS1.mp4) ([Local Repo Copy](docs/demo/submesh_demo.mp4))
+- **2m 03s Walkthrough Video:** [Watch Grounded Demo MP4](https://assets.hackquest.io/hackathons/projects/demoVideo/Ja0yzoYZTWY5Z3YNZqNad.mp4) ([Local Repo Copy](docs/demo/submesh_demo.mp4))
 - **HackQuest Project Page:** [hackquest.io/projects/SubMesh](https://www.hackquest.io/projects/SubMesh)
 
 ---
