@@ -356,7 +356,7 @@ def _render_arena_view(result: SubMeshRunResult | None, runtime_keys: dict[str, 
         c1, c2 = st.columns(2)
         if c1.button("Run 1-Click Sample Comparison", type="primary", use_container_width=True):
             _run_quick_sample(runtime_keys)
-        if c2.button("Load Captured Live Run (SN4 + SN118)", use_container_width=True):
+        if c2.button("Load Live Grounded Showcase", use_container_width=True):
             _load_showcase_run()
         return
     st.caption(
@@ -384,7 +384,7 @@ def _render_ledger_view(result: SubMeshRunResult | None, runtime_keys: dict[str,
         c1, c2 = st.columns(2)
         if c1.button("Run 1-Click Sample Preview", type="primary", use_container_width=True):
             _run_quick_sample(runtime_keys)
-        if c2.button("Load Captured Live Run (SN4 + SN118)", use_container_width=True):
+        if c2.button("Load Live Grounded Showcase", use_container_width=True):
             _load_showcase_run()
         return
     st.subheader("Response Speed by Bittensor AI")
@@ -416,9 +416,9 @@ def _render_network_view(runtime_keys: dict[str, str], health_map: dict[str, Sub
                 res = call_openai_compatible_subnet(
                     SUBNET_REGISTRY[k],
                     key_val,
-                    "Reply in 4 words.",
-                    "Confirm Bittensor live status.",
-                    max_tokens=120,
+                    "You are running a quick connectivity smoke test. Output ONLY a concise 4-word motto.",
+                    "Write a 4-word launch motto for founders.",
+                    max_tokens=60,
                     timeout_seconds=15.0,
                 )
                 smoke_rows.append(
