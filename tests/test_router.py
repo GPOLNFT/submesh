@@ -749,6 +749,7 @@ def test_full_exports_showcase_fixture_and_pills() -> None:
     assert all("devblogs." not in s.url for s in showcase.signals)
     assert all(s.category in {"commercial", "oss", "community"} for s in showcase.signals)
     assert set(showcase.brief.cited_urls).issubset({s.url for s in showcase.signals})
+    assert set(showcase.brief.cited_urls).isdisjoint(set(showcase.brief.related_urls))
     assert (set(showcase.brief.cited_urls) | set(showcase.brief.related_urls)).issubset({s.url for s in showcase.signals})
     assert len(showcase.brief.cited_urls) + len(showcase.brief.related_urls) > 0
     assert "Near-Tie" in showcase.arena.recommended_winner
@@ -770,10 +771,12 @@ def test_full_exports_showcase_fixture_and_pills() -> None:
     assert "Chain Anchor:** SN19" in md_doc
     assert "Target Personas" in md_doc
     assert "Related Verified Sources" in md_doc
+    assert "Cited Evidence URLs" not in md_doc
     assert "Subnet Arena" in md_doc
     assert "Generated At:" in md_doc
     assert "Target Personas" in html_doc
     assert "Related Verified Sources" in html_doc
+    assert "Cited Evidence URLs" not in html_doc
     assert "Subnet Arena" in html_doc
     assert pdf_bytes.startswith(b"%PDF-")
 
@@ -1041,20 +1044,34 @@ def test_cited_urls_integrity_and_arena_unverified_url_penalty() -> None:
     cleaned = _reconcile_brief_cited_urls(raw_brief, sigs)
     assert cleaned.cited_urls == ["https://auxx.ai"]
     assert cleaned.related_urls == []
+    assert set(cleaned.cited_urls).isdisjoint(set(cleaned.related_urls))
 
     all_fake = raw_brief.model_copy(update={"cited_urls": ["https://www.producthunt.com/products/hallucinated"]})
     backfilled = _reconcile_brief_cited_urls(all_fake, sigs)
     assert backfilled.cited_urls == []
     assert backfilled.related_urls == ["https://auxx.ai", "https://heydeacon.com"]
+    assert set(backfilled.cited_urls).isdisjoint(set(backfilled.related_urls))
     empty_clean = _reconcile_brief_cited_urls(raw_brief, [])
     assert empty_clean.cited_urls == [] and empty_clean.related_urls == []
 
+    from datetime import timedelta
+
     ref = datetime(2026, 12, 20, tzinfo=timezone.utc)
-    assert classify_signal_freshness("2026-12-10", now_utc=ref)[0] == "VERY FRESH"
-    assert classify_signal_freshness("2026-10-15", now_utc=ref)[0] == "RECENT"
-    assert classify_signal_freshness("2026-08-01", now_utc=ref)[0] == "AGING"
-    assert classify_signal_freshness("2025-11-01", now_utc=ref)[0] == "HISTORICAL"
-    assert classify_signal_freshness("2024-01-01", now_utc=ref)[0] == "STALE / UNDATED"
+    for days, expected in [
+        (30, "VERY FRESH"),
+        (31, "RECENT"),
+        (90, "RECENT"),
+        (91, "AGING"),
+        (180, "AGING"),
+        (181, "HISTORICAL"),
+        (540, "HISTORICAL"),
+        (541, "STALE / UNDATED"),
+    ]:
+        date_str = (ref - timedelta(days=days)).strftime("%Y-%m-%d")
+        assert classify_signal_freshness(date_str, now_utc=ref)[0] == expected
+
+    for invalid_date in ("", "n/a", "demo-mode", "not-a-date", "2027-01-15"):
+        assert classify_signal_freshness(invalid_date, now_utc=ref)[0] == "STALE / UNDATED"
 
     base_text = (
         "1) PulseDesk AI targets SaaS support leads using customer support routing from https://auxx.ai.\n"
