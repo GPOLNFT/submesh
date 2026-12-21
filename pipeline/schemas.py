@@ -163,3 +163,4 @@ class SubMeshRunResult(BaseModel):
     total_latency_ms: float = 0.0
     cost_summary: CostSummary = Field(default_factory=CostSummary)
     distinct_live_netuids: list[int] = Field(default_factory=list)
+    chain_anchor: SubnetTelemetry | None = None

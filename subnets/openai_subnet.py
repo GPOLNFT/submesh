@@ -115,37 +115,48 @@ def call_openai_compatible_subnet(
         "stream": False,
     }
 
-    started = time.perf_counter()
-    try:
-        with httpx.Client(timeout=timeout_seconds, transport=transport) as client:
-            resp = client.post(url, headers=headers, json=payload)
-    except httpx.TimeoutException as exc:
-        elapsed = (time.perf_counter() - started) * 1000.0
-        raise SubnetCallError(
-            f"{spec.name} (SN{spec.netuid}) timed out after {elapsed:.0f} ms."
-        ) from exc
-    except httpx.HTTPError as exc:
-        raise SubnetCallError(f"{spec.name} (SN{spec.netuid}) network error: {exc}") from exc
+    max_attempts = 2
+    for attempt in range(max_attempts):
+        started = time.perf_counter()
+        try:
+            with httpx.Client(timeout=timeout_seconds, transport=transport) as client:
+                resp = client.post(url, headers=headers, json=payload)
+        except httpx.TimeoutException as exc:
+            elapsed = (time.perf_counter() - started) * 1000.0
+            raise SubnetCallError(
+                f"{spec.name} (SN{spec.netuid}) timed out after {elapsed:.0f} ms."
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise SubnetCallError(f"{spec.name} (SN{spec.netuid}) network error: {exc}") from exc
 
-    elapsed_ms = round((time.perf_counter() - started) * 1000.0, 1)
-    if resp.status_code == 401:
-        raise SubnetCallError(f"{spec.name} (SN{spec.netuid}) authentication failed (HTTP 401).")
-    if resp.status_code == 429:
-        raise SubnetCallError(f"{spec.name} (SN{spec.netuid}) rate-limited (HTTP 429).")
-    if resp.status_code >= 400:
-        snippet = resp.text[:240].replace("\n", " ")
-        raise SubnetCallError(f"{spec.name} (SN{spec.netuid}) HTTP {resp.status_code}: {snippet}")
+        elapsed_ms = round((time.perf_counter() - started) * 1000.0, 1)
+        if resp.status_code == 401:
+            raise SubnetCallError(f"{spec.name} (SN{spec.netuid}) authentication failed (HTTP 401).")
+        if resp.status_code == 429:
+            raise SubnetCallError(f"{spec.name} (SN{spec.netuid}) rate-limited (HTTP 429).")
+        if resp.status_code >= 500 and attempt < max_attempts - 1:
+            if transport is None:
+                time.sleep(0.6)
+            continue
+        if resp.status_code >= 400:
+            snippet = resp.text[:240].replace("\n", " ")
+            raise SubnetCallError(f"{spec.name} (SN{spec.netuid}) HTTP {resp.status_code}: {snippet}")
 
-    try:
-        data = resp.json()
-        content = data["choices"][0]["message"]["content"]
-    except (ValueError, KeyError, IndexError, TypeError) as exc:
-        raise SubnetCallError(
-            f"{spec.name} (SN{spec.netuid}) returned invalid JSON structure."
-        ) from exc
+        try:
+            data = resp.json()
+            content = data["choices"][0]["message"]["content"]
+        except (ValueError, KeyError, IndexError, TypeError) as exc:
+            raise SubnetCallError(
+                f"{spec.name} (SN{spec.netuid}) returned invalid JSON structure."
+            ) from exc
 
-    if not content or not isinstance(content, str):
-        raise SubnetCallError(f"{spec.name} (SN{spec.netuid}) returned empty completion text.")
+        if not content or not isinstance(content, str):
+            if attempt < max_attempts - 1:
+                if transport is None:
+                    time.sleep(0.6)
+                continue
+            raise SubnetCallError(f"{spec.name} (SN{spec.netuid}) returned empty completion text.")
+        break
 
     usage = data.get("usage") if isinstance(data, dict) else None
     tokens_used = None

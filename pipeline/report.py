@@ -84,7 +84,12 @@ def render_markdown_report(result: SubMeshRunResult) -> str:
         f"- **Stage / Budget:** {req.budget_note}",
         f"- **Total Runtime:** {result.total_latency_ms:.0f} ms",
         f"- **Cost Accounting:** {result.cost_summary.display_label()}",
-        f"- **Live Distinct Subnets Used:** {live_str}",
+        f"- **Live AI Subnets Used:** {live_str}",
+        *(
+            [f"- **Chain Anchor:** SN{result.chain_anchor.netuid} ({result.chain_anchor.subnet_name}) [{result.chain_anchor.status}]"]
+            if result.chain_anchor
+            else []
+        ),
         "",
     ]
 

@@ -103,14 +103,16 @@ def render_top_header(
 ) -> None:
     """Render top Command Center header and 4 uniform KPI cards."""
     if result:
-        badge = (
-            status_pill("live", f"{len(result.distinct_live_netuids)} Live Subnets")
-            if result.distinct_live_netuids
-            else status_pill(
+        ai_cnt = len(result.distinct_live_netuids)
+        has_anchor = bool(result.chain_anchor and result.chain_anchor.status == "live")
+        if ai_cnt:
+            pill_lbl = f"{ai_cnt} Live AI + Anchor" if has_anchor else f"{ai_cnt} Live AI Subnets"
+            badge = status_pill("live", pill_lbl)
+        else:
+            badge = status_pill(
                 "error" if result.errors else "simulated",
                 f"{result.request.execution_mode.upper()} Mode",
             )
-        )
     else:
         badge = status_pill("cyan", "Track 3 SubMesh")
 
@@ -144,8 +146,12 @@ def render_top_header(
         )
         speed_val = "~35 ms (demo)" if is_demo else f"{result.total_latency_ms / 1000:.1f}s"
         speed_sub = "Instant offline preview" if is_demo else (f"{failovers} backup switch" if failovers else "Primary path succeeded")
-        ai_val = "Demo Preview" if is_demo else f"{len(result.distinct_live_netuids)} Live"
-        ai_sub = "Offline sample" if is_demo else (", ".join(f"SN{n}" for n in result.distinct_live_netuids) or "None live")
+        has_anchor = bool(result.chain_anchor and result.chain_anchor.status == "live")
+        ai_val = "Demo Preview" if is_demo else f"{len(result.distinct_live_netuids)} Live AI"
+        ai_sub_parts = [", ".join(f"SN{n}" for n in result.distinct_live_netuids) or "None live"]
+        if not is_demo and has_anchor and result.chain_anchor is not None:
+            ai_sub_parts.append(f"SN{result.chain_anchor.netuid} Anchor")
+        ai_sub = "Offline sample" if is_demo else " | ".join(ai_sub_parts)
         source_sub = "3 demo sources" if is_demo else (f"{len(result.signals)} live sources" if result.signals else "AI reasoning only")
         cards = [
             ("Status", f"{result.request.execution_mode.upper()}", f"Cost: {result.cost_summary.display_label()}"),

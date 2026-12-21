@@ -1,7 +1,10 @@
-"""Zero-cost live public web & developer-community search fallback for SubMesh."""
+"""Zero-cost live public web & developer-community search with freshness, relevance & reachability checks."""
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+import html
 import re
 import time
 from typing import Any
@@ -15,16 +18,16 @@ HN_ALGOLIA_URL = "https://hn.algolia.com/api/v1/search"
 GITHUB_REPOS_URL = "https://api.github.com/search/repositories"
 
 _STOPWORDS = {
-    "a", "an", "and", "are", "as", "at", "be", "build", "by", "clear", "competitor",
+    "a", "an", "and", "are", "as", "at", "b2b", "be", "build", "by", "clear", "competitor",
     "day", "days", "for", "from", "gap", "gaps", "help", "identify", "in", "into",
     "is", "it", "launch", "launching", "market", "of", "on", "or", "plan",
-    "positioning", "posts", "product", "research", "strategy", "target", "that",
-    "the", "their", "this", "to", "using", "we", "with", "workflow",
+    "positioning", "posts", "product", "research", "saas", "strategy", "target", "teams",
+    "that", "the", "their", "this", "to", "using", "we", "with", "workflow",
 }
 
 
-def _extract_search_keywords(business_name: str, prompt: str) -> list[str]:
-    """Distill primary (3-4 word) and broad (2 word) market queries without fabricated brand names."""
+def _extract_search_keywords(business_name: str, prompt: str) -> tuple[list[str], list[str]]:
+    """Return (queries, relevance_terms) built strictly from domain terms without fabricated brand names."""
     brand_words = set(re.findall(r"[A-Za-z0-9]{2,}", business_name.lower()))
     raw_words = re.findall(r"[A-Za-z0-9]{3,}", prompt.lower())
     chosen: list[str] = []
@@ -35,65 +38,127 @@ def _extract_search_keywords(business_name: str, prompt: str) -> list[str]:
         if len(chosen) >= 4:
             break
     if not chosen:
-        fallback = business_name.strip() or "ai startup"
-        return [fallback]
+        fallback = business_name.strip() or "startup"
+        return [fallback], [fallback.lower()]
     queries = [" ".join(chosen[:3])]
     if len(chosen) >= 2:
         broad = " ".join(chosen[:2])
         if broad not in queries:
             queries.append(broad)
-    return queries
+    return queries, chosen
+
+
+def _parse_iso_date(date_str: str) -> datetime | None:
+    if not date_str or len(date_str) < 10:
+        return None
+    try:
+        return datetime.strptime(date_str[:10], "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def _is_fresh_enough(date_str: str, max_age_days: int, now_utc: datetime) -> bool:
+    parsed = _parse_iso_date(date_str)
+    if not parsed:
+        return False
+    age_days = (now_utc - parsed).days
+    return 0 <= age_days <= max_age_days
+
+
+def _is_topic_relevant(title: str, snippet: str, relevance_terms: list[str]) -> bool:
+    haystack = f"{title} {snippet}".lower()
+    if not relevance_terms:
+        return True
+    matches = sum(1 for term in relevance_terms if re.search(rf"\b{re.escape(term)}\w*", haystack))
+    return matches >= (2 if len(relevance_terms) >= 2 else 1)
+
+
+def _check_url_live(
+    url: str,
+    *,
+    timeout_seconds: float = 4.5,
+    transport: httpx.BaseTransport | None = None,
+) -> bool:
+    headers = {"User-Agent": "Mozilla/5.0 (compatible; SubMeshBot/1.0)", "Accept": "text/html,application/json"}
+    try:
+        with httpx.Client(timeout=timeout_seconds, follow_redirects=True, transport=transport, headers=headers) as client:
+            resp = client.head(url)
+            if resp.status_code in {405, 501}:
+                resp = client.get(url)
+            if 200 <= resp.status_code < 400:
+                return True
+            if resp.status_code in {403, 429}:
+                return False
+            # Fallback single GET if HEAD returned non-403 error
+            get_resp = client.get(url)
+            return 200 <= get_resp.status_code < 400
+    except Exception:
+        return False
 
 
 def fetch_public_web_signals(
     business_name: str,
     prompt: str,
     *,
-    timeout_seconds: float = 12.0,
+    timeout_seconds: float = 14.0,
     max_results: int = 6,
+    max_age_days: int = 540,
+    verify_urls: bool = True,
+    now_utc: datetime | None = None,
     transport: httpx.BaseTransport | None = None,
+    reachability_transport: httpx.BaseTransport | None = None,
 ) -> tuple[list[SearchSignal], float, str]:
-    """Fetch real dated web/community evidence from Hacker News & GitHub ($0.00 cost)."""
-    queries = _extract_search_keywords(business_name, prompt)
+    """Fetch fresh, relevant, HTTP-verified web sources from HN & GitHub ($0.00 cost)."""
+    ref_now = now_utc or datetime.now(timezone.utc)
+    cutoff_dt = ref_now - timedelta(days=max_age_days)
+    cutoff_unix = int(cutoff_dt.timestamp())
+    cutoff_iso = cutoff_dt.strftime("%Y-%m-%d")
+
+    queries, relevance_terms = _extract_search_keywords(business_name, prompt)
     started = time.perf_counter()
-    signals: list[SearchSignal] = []
+    candidates: list[SearchSignal] = []
     seen_urls: set[str] = set()
     headers = {"User-Agent": "SubMesh-Bittensor-Agent/1.0", "Accept": "application/json"}
 
     try:
         with httpx.Client(timeout=timeout_seconds, transport=transport, headers=headers) as client:
             for q in queries:
-                if len(signals) >= max_results:
-                    break
                 try:
                     hn_resp = client.get(
                         HN_ALGOLIA_URL,
-                        params={"query": q, "tags": "story", "hitsPerPage": 5},
+                        params={
+                            "query": q,
+                            "tags": "story",
+                            "numericFilters": f"created_at_i>{cutoff_unix}",
+                            "hitsPerPage": 8,
+                        },
                     )
                     if hn_resp.status_code < 400:
-                        hits = hn_resp.json().get("hits", [])
-                        for h in hits:
+                        for h in hn_resp.json().get("hits", []):
                             if not isinstance(h, dict):
                                 continue
                             raw_url = str(h.get("url") or f"https://news.ycombinator.com/item?id={h.get('objectID', '')}")
                             url = _clean_url(raw_url)
-                            title = str(h.get("title") or "").strip()
-                            if not url or not title or url in seen_urls:
-                                continue
-                            seen_urls.add(url)
+                            title = html.unescape(str(h.get("title") or "")).strip()
                             created = str(h.get("created_at") or "")[:10]
+                            if not url or not title or url in seen_urls or not _is_fresh_enough(created, max_age_days, ref_now):
+                                continue
                             points = int(h.get("points") or 0)
                             comments = int(h.get("num_comments") or 0)
-                            snippet = str(h.get("story_text") or "").strip()
-                            if not snippet:
-                                snippet = f"Hacker News discussion ({points} points, {comments} comments) matching '{q}'."
-                            signals.append(
+                            raw_snip = html.unescape(str(h.get("story_text") or "")).strip()
+                            snippet = re.sub(r"<[^>]+>", " ", raw_snip).strip() if raw_snip else (
+                                f"Hacker News discussion ({points} points, {comments} comments) matching '{q}'."
+                            )
+                            if not _is_topic_relevant(title, snippet, relevance_terms):
+                                continue
+                            seen_urls.add(url)
+                            candidates.append(
                                 SearchSignal(
                                     source="web",
                                     title=title[:140],
                                     url=url,
                                     published_at=created,
-                                    snippet=re.sub(r"<[^>]+>", " ", snippet)[:320].strip(),
+                                    snippet=snippet[:320],
                                 )
                             )
                 except Exception:
@@ -102,7 +167,7 @@ def fetch_public_web_signals(
                 try:
                     gh_resp = client.get(
                         GITHUB_REPOS_URL,
-                        params={"q": q, "sort": "stars", "per_page": 4},
+                        params={"q": f"{q} pushed:>{cutoff_iso}", "sort": "stars", "per_page": 6},
                     )
                     if gh_resp.status_code < 400:
                         items: list[dict[str, Any]] = gh_resp.json().get("items", [])
@@ -111,16 +176,19 @@ def fetch_public_web_signals(
                                 continue
                             url = _clean_url(str(repo.get("html_url") or ""))
                             name = str(repo.get("full_name") or "").strip()
-                            if not url or not name or url in seen_urls:
+                            updated = str(repo.get("pushed_at") or repo.get("updated_at") or "")[:10]
+                            if not url or not name or url in seen_urls or not _is_fresh_enough(updated, max_age_days, ref_now):
+                                continue
+                            stars = int(repo.get("stargazers_count") or 0)
+                            desc = html.unescape(str(repo.get("description") or "")).strip() or f"Active repository for '{q}'."
+                            title = f"GitHub: {name} ({stars:,} stars)"
+                            if not _is_topic_relevant(title, desc, relevance_terms):
                                 continue
                             seen_urls.add(url)
-                            updated = str(repo.get("updated_at") or repo.get("pushed_at") or "")[:10]
-                            stars = int(repo.get("stargazers_count") or 0)
-                            desc = str(repo.get("description") or "").strip() or f"Open-source project matching '{q}'."
-                            signals.append(
+                            candidates.append(
                                 SearchSignal(
                                     source="web",
-                                    title=f"GitHub: {name} ({stars:,} stars)",
+                                    title=title[:140],
                                     url=url,
                                     published_at=updated,
                                     snippet=desc[:320],
@@ -132,8 +200,33 @@ def fetch_public_web_signals(
         elapsed = round((time.perf_counter() - started) * 1000.0, 1)
         return [], elapsed, f"Public web search error: {exc}"
 
+    if candidates:
+        candidates.sort(
+            key=lambda s: (
+                sum(2 for t in relevance_terms if t in s.title.lower())
+                + sum(1 for t in relevance_terms if t in s.snippet.lower())
+            ),
+            reverse=True,
+        )
+
+    if verify_urls and candidates:
+        pool_targets = candidates[: max_results * 2]
+        with ThreadPoolExecutor(max_workers=min(8, len(pool_targets))) as pool:
+            flags = list(
+                pool.map(
+                    lambda s: _check_url_live(s.url, transport=reachability_transport),
+                    pool_targets,
+                )
+            )
+        verified = [sig for sig, ok in zip(pool_targets, flags) if ok][:max_results]
+    else:
+        verified = candidates[:max_results]
+
     elapsed = round((time.perf_counter() - started) * 1000.0, 1)
-    limited = signals[:max_results]
-    if not limited:
-        return [], elapsed, f"Public web search returned 0 matches for '{queries[0]}'."
-    return limited, elapsed, f"Fetched {len(limited)} live dated web sources (HN + GitHub, $0.00 cost) for '{queries[0]}'."
+    if not verified:
+        return [], elapsed, f"Public web search returned 0 fresh, reachable matches for '{queries[0]}'."
+    return (
+        verified,
+        elapsed,
+        f"Fetched {len(verified)} fresh HTTP-verified web sources (HN + GitHub, <={max_age_days}d, $0.00 cost) for '{queries[0]}'.",
+    )

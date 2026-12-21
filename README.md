@@ -21,7 +21,7 @@ Built for the **2026 Bittensor Global Hackathon (HackQuest)**, **Track 3: Build 
 | --- | --- |
 | ![SubMesh Intelligence Studio](docs/screenshots/studio-overview.png) | ![SubMesh Execution Graph](docs/screenshots/execution-graph.png) |
 
-| Verified Evidence Library (6 Live URLs) | 5-Axis Subnet Arena (Evidence Support 25.5/30) |
+| Verified Evidence Library (6 Fresh HTTP-200 URLs) | 5-Axis Subnet Arena (Evidence 26.5/30, Total 88.6 vs 87.0) |
 | --- | --- |
 | ![SubMesh Evidence Library](docs/screenshots/evidence-library.png) | ![SubMesh Subnet Arena](docs/screenshots/subnet-arena.png) |
 
@@ -31,18 +31,18 @@ Built for the **2026 Bittensor Global Hackathon (HackQuest)**, **Track 3: Build 
 
 ---
 
-## Live Bittensor Verification (Dec 17, 2026)
+## Live Bittensor Verification (Dec 21, 2026)
 
-SubMesh separates offline previews, ungrounded reasoning, and live verified execution explicitly. Each service below was checked directly from the live Network & Health tab and API checks:
+SubMesh separates offline previews, ungrounded reasoning, and live verified execution explicitly, distinguishing AI inference subnets from chain verification anchors:
 
 | Component / Subnet | Role in SubMesh | Live Status Observed | Verification Method |
 | --- | --- | --- | --- |
-| **SN4 (Sybil Hub / Targon)** | Primary confidential inference & Arena contender | HTTP 200 OK (`deepseek-ai/DeepSeek-V4.1-Flash-1017`, `unbilled: True`) | Live UI ping + grounded showcase (`netuid=4`) |
-| **SN118 (HeyDitto)** | Secondary inference, Arena contender, & Nano Banana visuals | HTTP 200 OK (`deepseek/deepseek-v4.1-flash-1214`, actual `usage.cost` tracked) | Live UI ping + grounded showcase (`netuid=118`) |
-| **SN19 (Blockmachine Free RPC / Nineteen LLM)** | Live chain anchor (free keyless tier) & optional inference fallback | HTTP 200 OK (`rpc.blockmachine.io` Finney block `#9,766,472`, `$0.00` keyless; LLM tier requires `NINETEEN_API_KEY`) | Live free-tier RPC anchor inside grounded run (`netuid=19`) |
+| **SN4 (Sybil Hub / Targon)** | Primary AI inference & Arena contender | HTTP 200 OK (`deepseek-ai/DeepSeek-V4.1-Flash-1017`, `unbilled: True`) | Live UI ping + grounded showcase (`netuid=4`) |
+| **SN118 (HeyDitto)** | Secondary AI inference, Arena contender, & visuals | HTTP 200 OK (`deepseek/deepseek-v4.1-flash-1214`, `$0.0009` measured total, 2 unknown calls) | Live UI ping + grounded showcase (`netuid=118`) |
+| **SN19 (Blockmachine Free RPC / Nineteen LLM)** | Live chain anchor (free keyless RPC tier); optional LLM failover | HTTP 200 OK (`rpc.blockmachine.io` chain anchor `#9,766,472`, `$0.00` keyless; LLM inference requires `NINETEEN_API_KEY`) | Tracked in separate `chain_anchor` field |
 | **SN64 (Chutes)** | Serverless open-weight catalog & sequential failover | HTTP 200 OK (25 live models + token pricing via `/v1/models`; inference requires credit) | Keyless live catalog + token-rate cost estimator |
-| **SN22 (DeSearch / Datura) + Public Web Fallback** | Live Web, X & Reddit evidence (`SN22` when funded; `$0.00` HN + GitHub fallback) | `SN22` `GET /desearch/balance` (`$0.00`) + 6 live dated URLs returned via Public Web Index | Strict P0 Evidence Guard + real URL verification |
-| **Taostats Gamma API** | On-chain Gamma spend analytics & published service URLs | HTTP 200 OK (Gamma spend analytics + live published service URLs list) | Live query to `/v1/gamma/services` & `/v1/gamma/service-urls` |
+| **SN22 (DeSearch / Datura) + Public Web Fallback** | Live market proof (`SN22` when funded; `$0.00` HN + GitHub fallback <= 540 days old) | `SN22` balance `$0.00` + 6 fresh HTTP-200 topic-verified URLs via Public Web Index | Strict P0 Evidence Guard + live link verification |
+| **Taostats Gamma API** | On-chain Gamma spend analytics & published service URLs | HTTP 200 OK (live Gamma spend analytics + published service URLs table) | Live query to `/v1/gamma/services` & `/v1/gamma/service-urls` |
 | **Bittensor Finney RPC** | Live chain state verification (keyless) | Connected to Bittensor Finney public RPC (`50` peers) | Public Finney JSON-RPC |
 
 > Legacy note: SN18 Corcel (`api.corcel.io`) failed DNS resolution during verification and was removed from the active subnet registry (`SUBNET_REGISTRY`), isolated only as a legacy fallback spec. Active multimodal visual generation uses **SN118 (HeyDitto)**.
@@ -131,7 +131,7 @@ Keyless **Finney Mainnet RPC**, **SN64 Live Model Catalog**, **Offline Demo Prev
 ## Automated Tests & CI
 
 Verified locally on Python 3.14 and via GitHub Actions (`ubuntu-latest`, Python 3.12):
-- **26/26 unit tests passing (`pytest -v`)** covering HTTP `401/429/500`, timeouts, 3-hop failover (`SN4 -> SN118 -> SN64`), zero-cost DeSearch `/desearch/balance` health checks, automatic SN22 readiness gating, free-tier SN19 Blockmachine RPC + HN/GitHub public web proof fallback, Chutes token-rate estimated pricing, JSON repair retry, P0 evidence guard, single-key Live Arena guard, Taostats `/v1/gamma/services` + `/v1/gamma/service-urls` normalization, Pydantic `DesearchResponse` compatibility, SVG/HTML XSS escaping, **strictly verified grounded `showcase_run.json` (`signals >= 4`, `evidence_support > 0`, `netuids >= {4, 19, 118}`)**, and complete Markdown/HTML/PDF exports.
+- **27/27 unit tests passing (`pytest -v`)** covering HTTP `401/429/500`, empty-completion retry, timeouts, 3-hop failover (`SN4 -> SN118 -> SN64`), zero-cost DeSearch `/desearch/balance` health checks, automatic SN22 readiness gating, HN/GitHub freshness (`<= 540d`), relevance & HTTP `200..399` filtering, SN19 Blockmachine chain anchor isolation (`distinct_live_netuids == [4, 118]`), Chutes token-rate estimated pricing, JSON repair retry, P0 evidence guard, single-key Live Arena guard, Taostats `/v1/gamma/services` + `/v1/gamma/service-urls` normalization, Pydantic `DesearchResponse` compatibility, SVG/HTML XSS escaping, **strictly verified fresh grounded `showcase_run.json` (`6/6` fresh URLs, `evidence_support 26.5/30`)**, and complete Markdown/HTML/PDF exports.
 
 ```bash
 pytest -v
@@ -146,7 +146,7 @@ pytest -v
 - [HackQuest Submission Copy & Checklist](./docs/HACKQUEST_SUBMISSION.md)
 - **Dec 8 to Dec 13, 2026:** Core Python architecture, Multi-Subnet Router, Obsidian SaaS Command Center UI, initial CI suite.
 - **Dec 14 to Dec 19, 2026 (Checkpoint #2 & Initial Submission):** Live SN4 and SN118 verification, SN22 zero-cost balance check, 3-way cost accounting, Taostats Gamma URL explorer, hosted live app (`submesh-bittensor.streamlit.app`), 2m 26s walkthrough video, Pitch Deck, and initial HackQuest submission.
-- **Dec 20 to Jan 12, 2027 (Final Judging Polish):** Grounded zero-cost showcase captured (`Public Web Proof + SN4 + SN118 + SN19 Blockmachine RPC`, 6 live dated URLs, Arena `Evidence Support 25.5/30`), 26/26 CI tests, keep-alive every 6h, refreshed screenshots and walkthrough video, and HackQuest Checkpoint #3.
+- **Dec 20 to Jan 12, 2027 (Final Judging Polish):** Grounded zero-cost showcase refreshed with `6/6` HTTP-verified links `<= 540d` old (`$0` out-of-pocket, `$0.0009` measured), honest `2 Live AI Subnets + SN19 Chain Anchor` framing, empty-completion retry, `27/27` CI tests, keep-alive every 6h, Streamlit Secrets live, updated GitHub metadata, refreshed screenshots and walkthrough video, and HackQuest Checkpoint #4.
 
 ---
 

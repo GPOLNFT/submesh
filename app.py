@@ -87,7 +87,7 @@ def _load_showcase_run() -> None:
     result = SubMeshRunResult.model_validate_json(SHOWCASE_PATH.read_text(encoding="utf-8"))
     st.session_state["last_result"] = result
     st.session_state["last_banner"] = (
-        "Loaded live grounded run (PulseDesk AI: Live Web Proof + SN4 + SN118 + SN19). "
+        "Loaded live grounded run (PulseDesk AI: 6 fresh URLs, SN4 & SN118 AI, SN19 Chain Anchor). "
         "Inspect Evidence Library, Arena, Ledger, or download the brief."
     )
     st.rerun()
@@ -166,7 +166,7 @@ def _render_studio_view(runtime_keys: dict[str, str]) -> None:
     _resolve_sn22_ready(runtime_keys)
     mode_options = ["live_full", "live_ai", "demo"]
     mode_labels = {
-        "live_full": "Live Grounded Run (Free Public Web Proof + SN4 & SN118 + SN19 RPC)",
+        "live_full": "Live Grounded Run (Fresh Web Proof + SN4 & SN118 AI + SN19 Chain Anchor)",
         "live_ai": "Live AI & Visuals (SN4 + SN118 Reasoning, No Web Search)",
         "demo": "Offline Demo Preview (No Keys Needed)",
     }

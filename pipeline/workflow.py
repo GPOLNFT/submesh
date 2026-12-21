@@ -404,27 +404,31 @@ def run_submesh_pipeline(
         if visual_tel.status == "error":
             errors.append(visual_tel.detail)
 
-    # Stage 3B: Free-Tier Bittensor SN19 Chain Anchor (Blockmachine JSON-RPC)
+    # Stage 3B: Free-Tier Bittensor SN19 Chain Anchor (Blockmachine JSON-RPC — tracked separately from AI subnets)
+    chain_anchor_tel: SubnetTelemetry | None = None
     if req.execution_mode == "live" and req.verify_chain_anchor:
         bm_info, bm_msg, bm_ms = fetch_sn19_blockmachine_status(timeout_seconds=6.0)
-        telemetry.append(
-            SubnetTelemetry(
-                step_name="3B. SN19 Free-Tier Chain Anchor",
-                subnet_name="SN19 Blockmachine RPC",
-                netuid=19,
-                model_or_endpoint="rpc.blockmachine.io (free tier)",
-                latency_ms=bm_ms,
-                status="live" if bm_info else "error",
-                routing_path="discovery",
-                cost_usd=0.0,
-                cost_status="actual",
-                detail=bm_msg,
-            )
+        chain_anchor_tel = SubnetTelemetry(
+            step_name="3B. Chain Anchor (SN19 Blockmachine RPC)",
+            subnet_name="SN19 Blockmachine RPC",
+            netuid=19,
+            model_or_endpoint="rpc.blockmachine.io (free tier)",
+            latency_ms=bm_ms,
+            status="live" if bm_info else "error",
+            routing_path="discovery",
+            cost_usd=0.0,
+            cost_status="actual",
+            detail=bm_msg,
         )
+        telemetry.append(chain_anchor_tel)
 
     total_ms = round((time.perf_counter() - started) * 1000.0, 1)
     distinct_live = sorted(
-        {t.netuid for t in telemetry if t.netuid > 0 and t.status in {"live", "fallback_live"}}
+        {
+            t.netuid
+            for t in telemetry
+            if t.netuid > 0 and t.routing_path != "discovery" and t.status in {"live", "fallback_live"}
+        }
     )
 
     return SubMeshRunResult(
@@ -439,4 +443,5 @@ def run_submesh_pipeline(
         total_latency_ms=total_ms,
         cost_summary=_build_cost_summary(telemetry),
         distinct_live_netuids=distinct_live,
+        chain_anchor=chain_anchor_tel,
     )

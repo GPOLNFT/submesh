@@ -744,9 +744,11 @@ def test_full_exports_showcase_fixture_and_pills() -> None:
     showcase_path = Path(__file__).resolve().parent.parent / "data" / "showcase_run.json"
     showcase = SubMeshRunResult.model_validate_json(showcase_path.read_text(encoding="utf-8"))
     assert showcase.evidence_status == "verified_live"
-    assert len(showcase.signals) >= 4
+    assert len(showcase.signals) == 6
     assert all(s.url.startswith("https://") for s in showcase.signals)
-    assert set(showcase.distinct_live_netuids) >= {4, 19, 118}
+    assert all(datetime.strptime(s.published_at, "%Y-%m-%d") >= datetime(2025, 6, 1) for s in showcase.signals)
+    assert showcase.distinct_live_netuids == [4, 118]
+    assert showcase.chain_anchor is not None and showcase.chain_anchor.netuid == 19 and showcase.chain_anchor.status == "live"
     assert showcase.brief is not None
     assert showcase.arena is not None
     assert showcase.arena.primary_score is not None and showcase.arena.primary_score.evidence_support > 0
@@ -759,6 +761,7 @@ def test_full_exports_showcase_fixture_and_pills() -> None:
 
     assert "UNGROUNDED" not in md_doc
     assert "UNGROUNDED" not in html_doc
+    assert "Chain Anchor:** SN19" in md_doc
     assert "Target Personas" in md_doc
     assert "Subnet Arena" in md_doc
     assert "Generated At:" in md_doc
@@ -798,6 +801,8 @@ def test_auto_sn22_readiness_only_allows_verified_live() -> None:
 
 
 def test_public_web_fallback_and_sn19_blockmachine_free_rpc() -> None:
+    ref_now = datetime(2026, 12, 20, tzinfo=timezone.utc)
+
     def web_handler(req: httpx.Request) -> httpx.Response:
         if "algolia" in str(req.url):
             return httpx.Response(
@@ -805,12 +810,19 @@ def test_public_web_fallback_and_sn19_blockmachine_free_rpc() -> None:
                 json={
                     "hits": [
                         {
-                            "title": "Support Triage Benchmark",
+                            "title": "Customer Support Triage &#x27;Benchmark&#x27;",
                             "url": "https://news.example.com/triage",
                             "created_at": "2026-12-10T10:00:00Z",
                             "points": 42,
                             "num_comments": 12,
-                        }
+                        },
+                        {
+                            "title": "Ancient Support Thread",
+                            "url": "https://old.example.com/2018",
+                            "created_at": "2018-01-01T10:00:00Z",
+                            "points": 99,
+                            "num_comments": 20,
+                        },
                     ]
                 },
             )
@@ -821,23 +833,45 @@ def test_public_web_fallback_and_sn19_blockmachine_free_rpc() -> None:
                     {
                         "full_name": "acme/open-triage",
                         "html_url": "https://github.com/acme/open-triage",
-                        "updated_at": "2026-12-18T12:00:00Z",
+                        "pushed_at": "2026-12-18T12:00:00Z",
                         "stargazers_count": 320,
-                        "description": "Open support routing tool.",
-                    }
+                        "description": "Open customer support routing triage tool.",
+                    },
+                    {
+                        "full_name": "acme/dead-site-repo",
+                        "html_url": "https://blocked.example.com/403",
+                        "pushed_at": "2026-12-18T12:00:00Z",
+                        "stargazers_count": 500,
+                        "description": "Customer support triage tool on blocked domain.",
+                    },
+                    {
+                        "full_name": "acme/unrelated-kit",
+                        "html_url": "https://github.com/acme/unrelated-kit",
+                        "pushed_at": "2026-12-19T12:00:00Z",
+                        "stargazers_count": 900,
+                        "description": "Random unrelated template repository.",
+                    },
                 ]
             },
         )
 
+    def reach_handler(req: httpx.Request) -> httpx.Response:
+        if "blocked.example.com" in str(req.url):
+            return httpx.Response(403, text="Forbidden")
+        return httpx.Response(200, text="OK")
+
     sigs, _, msg = fetch_public_web_signals(
         "PulseDesk AI",
         "B2B customer support triage assistant",
+        now_utc=ref_now,
+        verify_urls=True,
         transport=httpx.MockTransport(web_handler),
+        reachability_transport=httpx.MockTransport(reach_handler),
     )
     assert len(sigs) == 2
-    assert sigs[0].url == "https://news.example.com/triage"
-    assert sigs[1].url == "https://github.com/acme/open-triage"
-    assert "2 live dated web sources" in msg
+    assert sigs[0].title == "Customer Support Triage 'Benchmark'"
+    assert [s.url for s in sigs] == ["https://news.example.com/triage", "https://github.com/acme/open-triage"]
+    assert "2 fresh HTTP-verified web sources" in msg
 
     def sn19_handler(req: httpx.Request) -> httpx.Response:
         body = json.loads(req.content.decode("utf-8"))
@@ -852,3 +886,30 @@ def test_public_web_fallback_and_sn19_blockmachine_free_rpc() -> None:
     free_nineteen = check_subnet_health("nineteen", runtime_keys={}, transport=httpx.MockTransport(sn19_handler))
     assert free_nineteen.status == "verified_live"
     assert "free JSON-RPC" in free_nineteen.detail
+
+
+def test_openai_subnet_empty_completion_retry_recovers() -> None:
+    attempts = {"count": 0}
+
+    def retry_handler(req: httpx.Request) -> httpx.Response:
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            return httpx.Response(200, json={"choices": [{"message": {"content": ""}}]})
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": "Recovered strategy text"}}],
+                "usage": {"total_tokens": 120, "cost": 0.0002},
+            },
+        )
+
+    res = call_openai_compatible_subnet(
+        SUBNET_REGISTRY["heyditto"],
+        "ditto_test",
+        "sys",
+        "usr",
+        transport=httpx.MockTransport(retry_handler),
+    )
+    assert attempts["count"] == 2
+    assert res.text == "Recovered strategy text"
+    assert res.cost_status == "actual"

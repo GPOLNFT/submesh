@@ -34,7 +34,8 @@ SubMesh is not a wrapper around one centralized API:
 ---
 
 ## Slide 5: Engineering Verification & Honesty
-- **26/26 Automated CI Tests:** Verified locally (Python 3.14) and via GitHub Actions (Python 3.12), including strict grounded showcase checks (`signals >= 4`, `evidence_support > 0`).
+- **27/27 Automated CI Tests:** Verified locally (Python 3.14) and via GitHub Actions (Python 3.12), enforcing fresh HTTP-200 showcase URLs (`<= 540d`), `2 Live AI Subnets (SN4 + SN118)` separated from `SN19 Chain Anchor`, and empty-completion retry recovery.
+- **Cost & Score Honesty:** Showcase uses `$0` out-of-pocket (`$0.0009` measured across `3` actual calls, `2` unbilled `unknown` calls). Both Arena AIs share the same `6` sources (`26.5/30` Evidence Support each), while `Problem Solving` and `Actionability` differentiate the winning strategy (`88.6` vs `87.0`).
 - **3-Way Cost Accounting:** Clearly distinguishes `Actual` provider billing, `Estimated` token-rate pricing (via Chutes `/v1/models`), and `Unknown` costs.
 - **Zero-Cost Health Diagnostics:** Uses `GET /desearch/balance` for SN22 so ping checks never burn paid search credits.
 - **1-Click Recovery & Showcase:** Unfunded `402` errors offer 1-click continuation on live `SN4 + SN118`, and anyone can inspect a real captured live run with zero API setup.
@@ -51,7 +52,7 @@ SubMesh is not a wrapper around one centralized API:
 ---
 
 ## Slide 7: Go-To-Market & Milestones
-- **Completed (Dec 8 to Dec 20, 2026):** Core multi-subnet router, Obsidian SaaS UI, grounded showcase (`Live Web Proof + SN4 + SN118 + SN19 Blockmachine`, 6 real URLs, `Evidence Support 25.5/30`), auto SN22 gating, Taostats Gamma explorer, Streamlit Cloud deployment with 6h keep-alive, 26/26 CI tests, demo video, and HackQuest submission.
+- **Completed (Dec 8 to Dec 21, 2026):** Core multi-subnet router with retry, Obsidian SaaS UI, verified fresh grounded showcase (`6/6` HTTP-200 sources `<= 540d`, `SN4 + SN118` AI subnets + `SN19` Chain Anchor), auto SN22 gating, Taostats Gamma explorer, Streamlit Cloud live Secrets with 6h keep-alive, `27/27` CI tests, demo video, and HackQuest submission.
 - **Optional Future Expansion:** Add funded SN22 and SN64/SN19 LLM credits for deeper proprietary X/Reddit signals and paid inference fallback, and onboard 5 to 10 founder pilot workspaces.
 
 ---
