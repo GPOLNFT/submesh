@@ -30,9 +30,9 @@ def _isolate_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 from config import LEGACY_CORCEL_SPEC, SUBNET_REGISTRY, SubnetSpec
 from pipeline.report import render_html_report, render_markdown_report, render_pdf_report
-from pipeline.schemas import CampaignRequest, SearchSignal, SubMeshRunResult, SubnetTelemetry
+from pipeline.schemas import CampaignBrief, CampaignRequest, SearchSignal, SubMeshRunResult, SubnetTelemetry
 from pipeline.scoring import score_arena_strategy
-from pipeline.workflow import _build_cost_summary, run_submesh_pipeline
+from pipeline.workflow import _build_cost_summary, _reconcile_brief_cited_urls, run_submesh_pipeline
 from subnets.corcel_media import _demo_svg_preview, generate_campaign_visual
 from subnets.desearch_sn22 import _clean_url, fetch_live_intelligence, normalize_desearch_payload
 from subnets.gamma_discovery import (
@@ -748,6 +748,8 @@ def test_full_exports_showcase_fixture_and_pills() -> None:
     assert all(s.url.startswith("https://") for s in showcase.signals)
     assert all("devblogs." not in s.url for s in showcase.signals)
     assert all(s.category in {"commercial", "oss", "community"} for s in showcase.signals)
+    assert set(showcase.brief.cited_urls).issubset({s.url for s in showcase.signals})
+    assert "Near-Tie" in showcase.arena.recommended_winner
     assert all(datetime.strptime(s.published_at, "%Y-%m-%d") >= datetime(2025, 6, 1) for s in showcase.signals)
     assert showcase.distinct_live_netuids == [4, 118]
     assert showcase.chain_anchor is not None and showcase.chain_anchor.netuid == 19 and showcase.chain_anchor.status == "live"
@@ -996,3 +998,56 @@ def test_openai_subnet_malformed_json_and_timeout_retry_recovers() -> None:
     )
     assert timeout_attempts["count"] == 2
     assert res_timeout.text == "Recovered after timeout"
+
+
+def test_cited_urls_integrity_and_arena_unverified_url_penalty() -> None:
+    req = CampaignRequest(
+        business_name="PulseDesk AI",
+        prompt="B2B support routing",
+        target_audience="SaaS support leads",
+        execution_mode="demo",
+    )
+    sigs = [
+        SearchSignal(
+            source="web",
+            category="commercial",
+            title="Auxx.ai Customer Support CRM",
+            url="https://auxx.ai",
+            published_at="2026-12-10",
+            snippet="Customer support routing CRM for lean teams.",
+        ),
+        SearchSignal(
+            source="web",
+            category="commercial",
+            title="HeyDeacon Support SDK",
+            url="https://heydeacon.com",
+            published_at="2026-12-12",
+            snippet="AI customer support triage assistant.",
+        ),
+    ]
+    raw_brief = CampaignBrief(
+        executive_summary="Summary",
+        positioning_statement="Positioning",
+        cited_urls=[
+            "https://www.producthunt.com/products/hallucinated",
+            "https://auxx.ai",
+        ],
+        image_prompt="Clean obsidian tech hero visual",
+    )
+    cleaned = _reconcile_brief_cited_urls(raw_brief, sigs)
+    assert cleaned.cited_urls == ["https://auxx.ai"]
+
+    all_fake = raw_brief.model_copy(update={"cited_urls": ["https://www.producthunt.com/products/hallucinated"]})
+    backfilled = _reconcile_brief_cited_urls(all_fake, sigs)
+    assert backfilled.cited_urls == ["https://auxx.ai", "https://heydeacon.com"]
+    assert _reconcile_brief_cited_urls(raw_brief, []).cited_urls == []
+
+    base_text = (
+        "1) PulseDesk AI targets SaaS support leads using customer support routing from https://auxx.ai.\n"
+        "2) Ship triage assistant benchmark at https://heydeacon.com."
+    )
+    with_hallucinated = base_text + "\n3) Also check https://invented-domain.example.com/fake-report."
+    clean_score = score_arena_strategy(base_text, req, sigs, now_utc=datetime(2026, 12, 20, tzinfo=timezone.utc))
+    penalized_score = score_arena_strategy(with_hallucinated, req, sigs, now_utc=datetime(2026, 12, 20, tzinfo=timezone.utc))
+    assert "unverified URLs" in penalized_score.rationale
+    assert penalized_score.evidence_support < clean_score.evidence_support

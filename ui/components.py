@@ -358,7 +358,10 @@ def _render_arena_radar_svg(arena: ArenaComparison) -> str:
 def render_arena_visual_comparison(arena: ArenaComparison) -> None:
     """Render visual heuristic radar chart, score bars, and side-by-side strategy panels."""
     if arena.recommended_winner:
-        st.success(f"Recommended Strategy (Rule-Based Heuristic): **{arena.recommended_winner}**")
+        if arena.recommended_winner.startswith("Near-Tie"):
+            st.info(f"Arena Result (Rule-Based Heuristic): **{arena.recommended_winner}**. Review both strategies below.")
+        else:
+            st.success(f"Recommended Strategy (Rule-Based Heuristic): **{arena.recommended_winner}**")
 
     if arena.primary_score and arena.secondary_score:
         p = arena.primary_score

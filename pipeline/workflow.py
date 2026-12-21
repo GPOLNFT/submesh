@@ -16,7 +16,7 @@ from pipeline.schemas import (
     SubMeshRunResult,
     SubnetTelemetry,
 )
-from pipeline.scoring import score_arena_strategy
+from pipeline.scoring import _signal_url_matched, score_arena_strategy
 from subnets.corcel_media import generate_campaign_visual
 from subnets.desearch_sn22 import fetch_live_intelligence
 from subnets.gamma_discovery import fetch_sn19_blockmachine_status
@@ -89,6 +89,32 @@ def _simulated_brief_json(req: CampaignRequest, signals: list[SearchSignal]) -> 
         ),
     )
     return brief.model_dump_json()
+
+
+def _reconcile_brief_cited_urls(brief: CampaignBrief, signals: list[SearchSignal]) -> CampaignBrief:
+    """Ensure brief.cited_urls only contains verified signal URLs (never LLM-invented links)."""
+    if not signals:
+        return brief.model_copy(update={"cited_urls": []})
+
+    verified_urls: list[str] = []
+    seen: set[str] = set()
+    for raw_cited in brief.cited_urls:
+        raw_lower = str(raw_cited).strip().lower()
+        for sig in signals:
+            if sig.url and sig.url not in seen and _signal_url_matched(sig.url, raw_lower):
+                verified_urls.append(sig.url)
+                seen.add(sig.url)
+                break
+
+    if not verified_urls:
+        for sig in signals:
+            if sig.url and sig.url not in seen:
+                verified_urls.append(sig.url)
+                seen.add(sig.url)
+            if len(verified_urls) >= 4:
+                break
+
+    return brief.model_copy(update={"cited_urls": verified_urls})
 
 
 def _parse_brief_strict(raw_text: str) -> CampaignBrief:
@@ -316,6 +342,8 @@ def run_submesh_pipeline(
                     brief = _parse_brief_strict(repaired_text)
                 except Exception as retry_err:
                     errors.append(f"Synthesis JSON invalid after retry: {retry_err}")
+        if brief is not None:
+            brief = _reconcile_brief_cited_urls(brief, signals)
     except RouterExecutionError as exc:
         errors.append(str(exc))
 
@@ -366,11 +394,17 @@ def run_submesh_pipeline(
             p_total = arena_result.primary_score.total_score if arena_result.primary_score else -1.0
             s_total = arena_result.secondary_score.total_score if arena_result.secondary_score else -1.0
             if p_total >= 0 and s_total >= 0:
-                arena_result.recommended_winner = (
-                    f"SN{arena_result.primary_netuid} ({arena_result.primary_subnet})"
-                    if p_total >= s_total
-                    else f"SN{arena_result.secondary_netuid} ({arena_result.secondary_subnet})"
-                )
+                if abs(p_total - s_total) < 1.5:
+                    arena_result.recommended_winner = (
+                        f"Near-Tie (SN{arena_result.primary_netuid} {p_total:.1f} vs "
+                        f"SN{arena_result.secondary_netuid} {s_total:.1f} within 1.5 pts)"
+                    )
+                else:
+                    arena_result.recommended_winner = (
+                        f"SN{arena_result.primary_netuid} ({arena_result.primary_subnet})"
+                        if p_total > s_total
+                        else f"SN{arena_result.secondary_netuid} ({arena_result.secondary_subnet})"
+                    )
             elif p_total >= 0:
                 arena_result.recommended_winner = (
                     f"Only SN{arena_result.primary_netuid} ({arena_result.primary_subnet}) succeeded"

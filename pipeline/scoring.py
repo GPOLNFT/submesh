@@ -116,6 +116,17 @@ def _claim_evidence_alignment(
     return cited_urls, aligned_claims
 
 
+def _count_unverified_urls(text_lower: str, signals: list[SearchSignal]) -> int:
+    """Count distinct HTTP(S) URLs in output text that do not match any verified SearchSignal."""
+    found = set(re.findall(r"https?://[^\s)\]}\"'<>]+", text_lower))
+    unverified = 0
+    for raw_url in found:
+        cleaned = raw_url.rstrip(".,;:!?")
+        if not any(_signal_url_matched(sig.url, cleaned) for sig in signals if sig.url):
+            unverified += 1
+    return unverified
+
+
 def score_arena_strategy(
     output_text: str,
     req: CampaignRequest,
@@ -147,7 +158,9 @@ def score_arena_strategy(
     url_pts = min(13.0, aligned_claims * 6.5 + unaligned_urls * 2.0)
     term_pts = min(12.0, term_overlap * 1.5)
     caveat_penalty = 6.0 if ("no live signals" in unique_text or "evidence unavailable" in unique_text) else 0.0
-    evidence_pts = max(0.0, min(30.0, url_pts + term_pts + fresh_pts - caveat_penalty))
+    unverified_urls = _count_unverified_urls(unique_text, signals) if signals else 0
+    unverified_penalty = min(6.0, unverified_urls * 2.0)
+    evidence_pts = max(0.0, min(30.0, url_pts + term_pts + fresh_pts - caveat_penalty - unverified_penalty))
 
     # 2. Problem solving quality (25 pts)
     problem_keywords = ("gap", "competitor", "pain", "problem", "risk", "advantage", "position")
@@ -175,10 +188,11 @@ def score_arena_strategy(
     originality_pts = max(0.0, min(10.0, (unique_ratio * 12.0) - boilerplate_hits * 3.0))
 
     total = round(evidence_pts + problem_pts + action_pts + audience_pts + originality_pts, 1)
+    unverified_note = f" · {unverified_urls} unverified URLs" if unverified_urls else ""
     rationale = (
         f"{aligned_claims}/{len(distinct_urls)} claim-aligned URLs ({cited_urls} cited) · "
         f"{term_overlap} evidence terms · {fresh_note} · {step_markers} steps · "
-        f"{aud_hits} audience matches · {boilerplate_hits} hype phrases"
+        f"{aud_hits} audience matches · {boilerplate_hits} hype phrases{unverified_note}"
     )
     return ArenaStrategyScore(
         evidence_support=round(evidence_pts, 1),

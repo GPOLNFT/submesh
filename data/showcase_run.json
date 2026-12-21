@@ -112,10 +112,10 @@
       "Day 7: Review waitlist and demo data, double down on top-performing angle, and lock first design-partner calls for week two."
     ],
     "cited_urls": [
-      "https://www.producthunt.com/products/auxx-ai",
-      "https://www.producthunt.com/products/heydeacon",
-      "https://www.producthunt.com/products/gigacatalyst",
-      "https://www.indiehackers.com/post/helpkit-less-than-2-churn"
+      "https://auxx.ai",
+      "https://www.helpkit.so/blog/how-we-achieved-sub-2-percent-churn-saas",
+      "https://heydeacon.com",
+      "https://news.ycombinator.com/item?id=48110593"
     ],
     "image_prompt": "Clean SaaS product hero illustration: a glowing neural 'routing brain' hub floating above three helpdesk icons (Zendesk, Intercom, Freshdesk), with ticket streams flowing in and being sorted into prioritized lanes toward human agent avatars; modern flat vector style, deep navy and electric blue palette with warm accent highlights, subtle grid background, no text."
   },
@@ -153,7 +153,7 @@
       "freshness_note": "6/6 dated (avg 279d old)",
       "rationale": "3/6 claim-aligned URLs (3 cited) · 15 evidence terms · 6/6 dated (avg 279d old) · 6 steps · 3 audience matches · 0 hype phrases"
     },
-    "recommended_winner": "SN118 (HeyDitto)"
+    "recommended_winner": "Near-Tie (SN4 88.1 vs SN118 88.5 within 1.5 pts)"
   },
   "visual": null,
   "telemetry": [
