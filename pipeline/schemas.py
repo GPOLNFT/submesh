@@ -41,9 +41,10 @@ class CampaignRequest(BaseModel):
 
 
 class SearchSignal(BaseModel):
-    """Normalized real-time evidence item retrieved from Subnet 22 (DeSearch)."""
+    """Normalized real-time evidence item retrieved from Subnet 22 or public web index."""
 
     source: Literal["web", "x", "reddit"] = "web"
+    category: Literal["oss", "commercial", "community", "web"] = "web"
     title: str
     url: str = ""
     published_at: str = ""

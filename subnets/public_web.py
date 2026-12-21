@@ -1,4 +1,4 @@
-"""Zero-cost live public web & developer-community search with freshness, relevance & reachability checks."""
+"""Zero-cost live public web search with 10m TTL cache, freshness, domain & reachability checks."""
 
 from __future__ import annotations
 
@@ -7,15 +7,30 @@ from datetime import datetime, timedelta, timezone
 import html
 import re
 import time
-from typing import Any
+from typing import Any, Literal
+from urllib.parse import urlparse
 
 import httpx
 
+from config import get_api_key
 from pipeline.schemas import SearchSignal
 from subnets.desearch_sn22 import _clean_url
 
 HN_ALGOLIA_URL = "https://hn.algolia.com/api/v1/search"
 GITHUB_REPOS_URL = "https://api.github.com/search/repositories"
+CACHE_TTL_SECONDS = 600.0
+
+# Key: normalized query string -> (monotonic_timestamp, list[SearchSignal])
+_PUBLIC_WEB_CACHE: dict[str, tuple[float, list[SearchSignal]]] = {}
+
+_ANECDOTE_HOST_PREFIXES = (
+    "devblogs.",
+    "medium.com",
+    "substack.com",
+    "blogspot.com",
+    "wordpress.com",
+    "tumblr.com",
+)
 
 _STOPWORDS = {
     "a", "an", "and", "are", "as", "at", "b2b", "be", "build", "by", "clear", "competitor",
@@ -24,6 +39,11 @@ _STOPWORDS = {
     "positioning", "posts", "product", "research", "saas", "strategy", "target", "teams",
     "that", "the", "their", "this", "to", "using", "we", "with", "workflow",
 }
+
+
+def clear_public_web_cache() -> None:
+    """Clear the 10-minute in-memory query cache (primarily for tests)."""
+    _PUBLIC_WEB_CACHE.clear()
 
 
 def _extract_search_keywords(business_name: str, prompt: str) -> tuple[list[str], list[str]]:
@@ -65,12 +85,25 @@ def _is_fresh_enough(date_str: str, max_age_days: int, now_utc: datetime) -> boo
     return 0 <= age_days <= max_age_days
 
 
+def _is_anecdote_domain(url: str) -> bool:
+    host = (urlparse(url).hostname or "").lower()
+    return any(host.startswith(p) or host == p or host.endswith(f".{p}") for p in _ANECDOTE_HOST_PREFIXES)
+
+
 def _is_topic_relevant(title: str, snippet: str, relevance_terms: list[str]) -> bool:
     haystack = f"{title} {snippet}".lower()
     if not relevance_terms:
         return True
     matches = sum(1 for term in relevance_terms if re.search(rf"\b{re.escape(term)}\w*", haystack))
     return matches >= (2 if len(relevance_terms) >= 2 else 1)
+
+
+def _classify_hn_signal(title: str, url: str) -> Literal["commercial", "community"]:
+    low = title.lower()
+    host = (urlparse(url).hostname or "").lower()
+    if "show hn" in low or "launch hn" in low or ("news.ycombinator.com" not in host):
+        return "commercial"
+    return "community"
 
 
 def _check_url_live(
@@ -89,7 +122,6 @@ def _check_url_live(
                 return True
             if resp.status_code in {403, 429}:
                 return False
-            # Fallback single GET if HEAD returned non-403 error
             get_resp = client.get(url)
             return 200 <= get_resp.status_code < 400
     except Exception:
@@ -104,24 +136,38 @@ def fetch_public_web_signals(
     max_results: int = 6,
     max_age_days: int = 540,
     verify_urls: bool = True,
+    use_cache: bool = True,
     now_utc: datetime | None = None,
     transport: httpx.BaseTransport | None = None,
     reachability_transport: httpx.BaseTransport | None = None,
 ) -> tuple[list[SearchSignal], float, str]:
-    """Fetch fresh, relevant, HTTP-verified web sources from HN & GitHub ($0.00 cost)."""
+    """Fetch fresh, relevant, HTTP-verified web sources from HN & GitHub with 10m TTL cache ($0.00)."""
     ref_now = now_utc or datetime.now(timezone.utc)
     cutoff_dt = ref_now - timedelta(days=max_age_days)
     cutoff_unix = int(cutoff_dt.timestamp())
     cutoff_iso = cutoff_dt.strftime("%Y-%m-%d")
 
     queries, relevance_terms = _extract_search_keywords(business_name, prompt)
+    cache_key = f"{queries[0]}|{max_results}|{max_age_days}"
+    can_use_cache = use_cache
+    if can_use_cache and cache_key in _PUBLIC_WEB_CACHE:
+        ts, cached_signals = _PUBLIC_WEB_CACHE[cache_key]
+        if (time.monotonic() - ts) <= CACHE_TTL_SECONDS and cached_signals:
+            return (
+                list(cached_signals),
+                0.5,
+                f"Served {len(cached_signals)} cached fresh HTTP-verified web sources (10m TTL, $0.00) for '{queries[0]}'.",
+            )
+
     started = time.perf_counter()
     candidates: list[SearchSignal] = []
     seen_urls: set[str] = set()
-    headers = {"User-Agent": "SubMesh-Bittensor-Agent/1.0", "Accept": "application/json"}
+    base_headers = {"User-Agent": "SubMesh-Bittensor-Agent/1.0", "Accept": "application/json"}
+    gh_token = get_api_key("GITHUB_TOKEN") if transport is None else ""
+    gh_headers = {**base_headers, **({"Authorization": f"Bearer {gh_token}"} if gh_token else {})}
 
     try:
-        with httpx.Client(timeout=timeout_seconds, transport=transport, headers=headers) as client:
+        with httpx.Client(timeout=timeout_seconds, transport=transport, headers=base_headers) as client:
             for q in queries:
                 try:
                     hn_resp = client.get(
@@ -130,7 +176,7 @@ def fetch_public_web_signals(
                             "query": q,
                             "tags": "story",
                             "numericFilters": f"created_at_i>{cutoff_unix}",
-                            "hitsPerPage": 8,
+                            "hitsPerPage": 10,
                         },
                     )
                     if hn_resp.status_code < 400:
@@ -141,13 +187,19 @@ def fetch_public_web_signals(
                             url = _clean_url(raw_url)
                             title = html.unescape(str(h.get("title") or "")).strip()
                             created = str(h.get("created_at") or "")[:10]
-                            if not url or not title or url in seen_urls or not _is_fresh_enough(created, max_age_days, ref_now):
+                            if (
+                                not url
+                                or not title
+                                or url in seen_urls
+                                or _is_anecdote_domain(url)
+                                or not _is_fresh_enough(created, max_age_days, ref_now)
+                            ):
                                 continue
                             points = int(h.get("points") or 0)
                             comments = int(h.get("num_comments") or 0)
                             raw_snip = html.unescape(str(h.get("story_text") or "")).strip()
                             snippet = re.sub(r"<[^>]+>", " ", raw_snip).strip() if raw_snip else (
-                                f"Hacker News discussion ({points} points, {comments} comments) matching '{q}'."
+                                f"Hacker News signal ({points} points, {comments} comments) matching '{q}'."
                             )
                             if not _is_topic_relevant(title, snippet, relevance_terms):
                                 continue
@@ -155,6 +207,7 @@ def fetch_public_web_signals(
                             candidates.append(
                                 SearchSignal(
                                     source="web",
+                                    category=_classify_hn_signal(title, url),
                                     title=title[:140],
                                     url=url,
                                     published_at=created,
@@ -168,6 +221,7 @@ def fetch_public_web_signals(
                     gh_resp = client.get(
                         GITHUB_REPOS_URL,
                         params={"q": f"{q} pushed:>{cutoff_iso}", "sort": "stars", "per_page": 6},
+                        headers=gh_headers,
                     )
                     if gh_resp.status_code < 400:
                         items: list[dict[str, Any]] = gh_resp.json().get("items", [])
@@ -188,6 +242,7 @@ def fetch_public_web_signals(
                             candidates.append(
                                 SearchSignal(
                                     source="web",
+                                    category="oss",
                                     title=title[:140],
                                     url=url,
                                     published_at=updated,
@@ -203,8 +258,9 @@ def fetch_public_web_signals(
     if candidates:
         candidates.sort(
             key=lambda s: (
+                1 if s.category == "commercial" else 0,
                 sum(2 for t in relevance_terms if t in s.title.lower())
-                + sum(1 for t in relevance_terms if t in s.snippet.lower())
+                + sum(1 for t in relevance_terms if t in s.snippet.lower()),
             ),
             reverse=True,
         )
@@ -225,6 +281,10 @@ def fetch_public_web_signals(
     elapsed = round((time.perf_counter() - started) * 1000.0, 1)
     if not verified:
         return [], elapsed, f"Public web search returned 0 fresh, reachable matches for '{queries[0]}'."
+
+    if can_use_cache:
+        _PUBLIC_WEB_CACHE[cache_key] = (time.monotonic(), list(verified))
+
     return (
         verified,
         elapsed,

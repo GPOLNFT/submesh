@@ -34,8 +34,8 @@ SubMesh is not a wrapper around one centralized API:
 ---
 
 ## Slide 5: Engineering Verification & Honesty
-- **27/27 Automated CI Tests:** Verified locally (Python 3.14) and via GitHub Actions (Python 3.12), enforcing fresh HTTP-200 showcase URLs (`<= 540d`), `2 Live AI Subnets (SN4 + SN118)` separated from `SN19 Chain Anchor`, and empty-completion retry recovery.
-- **Cost & Score Honesty:** Showcase uses `$0` out-of-pocket (`$0.0009` measured across `3` actual calls, `2` unbilled `unknown` calls). Both Arena AIs share the same `6` sources (`26.5/30` Evidence Support each), while `Problem Solving` and `Actionability` differentiate the winning strategy (`88.6` vs `87.0`).
+- **28/28 Automated CI Tests:** Verified locally (Python 3.14) and via GitHub Actions (Python 3.12), enforcing fresh HTTP-200 showcase URLs (`<= 540d`, no anecdote/personal blog domains, explicit `commercial` / `oss` / `community` category labels), `2 Live AI Subnets (SN4 + SN118)` separated from `SN19 Chain Anchor`, 10-minute public web caching, and empty/malformed-JSON/timeout retry recovery.
+- **Cost & Score Honesty:** Showcase uses `$0` out-of-pocket (`$0.0009` measured across `3` actual calls, `3` unbilled `unknown` calls). Both Arena AIs share the same `6` sources (`Evidence Support 26.5 = 26.5`), match on `Problem Solving (22.0 = 22.0)` and `Audience Fit (15.0 = 15.0)`, while `SN4` leads `Actionability (+2.0)` and `SN118` wins overall via `Originality (+2.4)` (`88.5` vs `88.1`).
 - **3-Way Cost Accounting:** Clearly distinguishes `Actual` provider billing, `Estimated` token-rate pricing (via Chutes `/v1/models`), and `Unknown` costs.
 - **Zero-Cost Health Diagnostics:** Uses `GET /desearch/balance` for SN22 so ping checks never burn paid search credits.
 - **1-Click Recovery & Showcase:** Unfunded `402` errors offer 1-click continuation on live `SN4 + SN118`, and anyone can inspect a real captured live run with zero API setup.

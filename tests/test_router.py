@@ -43,7 +43,7 @@ from subnets.gamma_discovery import (
 )
 from subnets.health import SubnetHealthStatus, check_all_subnets_health, check_subnet_health, is_sn22_search_ready
 from subnets.openai_subnet import OpenAICallResult, SubnetCallError, call_openai_compatible_subnet
-from subnets.public_web import fetch_public_web_signals
+from subnets.public_web import _is_anecdote_domain, clear_public_web_cache, fetch_public_web_signals
 from subnets.router import MultiSubnetRouter, RouterExecutionError
 from ui.components import status_pill
 
@@ -746,6 +746,8 @@ def test_full_exports_showcase_fixture_and_pills() -> None:
     assert showcase.evidence_status == "verified_live"
     assert len(showcase.signals) == 6
     assert all(s.url.startswith("https://") for s in showcase.signals)
+    assert all("devblogs." not in s.url for s in showcase.signals)
+    assert all(s.category in {"commercial", "oss", "community"} for s in showcase.signals)
     assert all(datetime.strptime(s.published_at, "%Y-%m-%d") >= datetime(2025, 6, 1) for s in showcase.signals)
     assert showcase.distinct_live_netuids == [4, 118]
     assert showcase.chain_anchor is not None and showcase.chain_anchor.netuid == 19 and showcase.chain_anchor.status == "live"
@@ -801,9 +803,15 @@ def test_auto_sn22_readiness_only_allows_verified_live() -> None:
 
 
 def test_public_web_fallback_and_sn19_blockmachine_free_rpc() -> None:
+    clear_public_web_cache()
+    assert _is_anecdote_domain("https://devblogs.microsoft.com/oldnewthing/2026") is True
+    assert _is_anecdote_domain("https://auxx.ai") is False
+
     ref_now = datetime(2026, 12, 20, tzinfo=timezone.utc)
+    web_calls = {"count": 0}
 
     def web_handler(req: httpx.Request) -> httpx.Response:
+        web_calls["count"] += 1
         if "algolia" in str(req.url):
             return httpx.Response(
                 200,
@@ -815,6 +823,13 @@ def test_public_web_fallback_and_sn19_blockmachine_free_rpc() -> None:
                             "created_at": "2026-12-10T10:00:00Z",
                             "points": 42,
                             "num_comments": 12,
+                        },
+                        {
+                            "title": "Customer Support Story on Blog",
+                            "url": "https://devblogs.microsoft.com/oldnewthing/support",
+                            "created_at": "2026-12-15T10:00:00Z",
+                            "points": 120,
+                            "num_comments": 30,
                         },
                         {
                             "title": "Ancient Support Thread",
@@ -865,13 +880,31 @@ def test_public_web_fallback_and_sn19_blockmachine_free_rpc() -> None:
         "B2B customer support triage assistant",
         now_utc=ref_now,
         verify_urls=True,
+        use_cache=True,
         transport=httpx.MockTransport(web_handler),
         reachability_transport=httpx.MockTransport(reach_handler),
     )
     assert len(sigs) == 2
     assert sigs[0].title == "Customer Support Triage 'Benchmark'"
+    assert sigs[0].category in {"community", "commercial"}
+    assert sigs[1].category == "oss"
     assert [s.url for s in sigs] == ["https://news.example.com/triage", "https://github.com/acme/open-triage"]
     assert "2 fresh HTTP-verified web sources" in msg
+
+    calls_after_first = web_calls["count"]
+    cached_sigs, _, cached_msg = fetch_public_web_signals(
+        "PulseDesk AI",
+        "B2B customer support triage assistant",
+        now_utc=ref_now,
+        verify_urls=True,
+        use_cache=True,
+        transport=httpx.MockTransport(web_handler),
+        reachability_transport=httpx.MockTransport(reach_handler),
+    )
+    assert len(cached_sigs) == 2
+    assert web_calls["count"] == calls_after_first
+    assert "cached fresh HTTP-verified" in cached_msg
+    clear_public_web_cache()
 
     def sn19_handler(req: httpx.Request) -> httpx.Response:
         body = json.loads(req.content.decode("utf-8"))
@@ -913,3 +946,53 @@ def test_openai_subnet_empty_completion_retry_recovers() -> None:
     assert attempts["count"] == 2
     assert res.text == "Recovered strategy text"
     assert res.cost_status == "actual"
+
+
+def test_openai_subnet_malformed_json_and_timeout_retry_recovers() -> None:
+    json_attempts = {"count": 0}
+
+    def malformed_json_handler(req: httpx.Request) -> httpx.Response:
+        json_attempts["count"] += 1
+        if json_attempts["count"] == 1:
+            return httpx.Response(200, content=b"{truncated-json")
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": "Recovered after invalid JSON"}}],
+                "usage": {"total_tokens": 90, "cost": 0.0001},
+            },
+        )
+
+    res_json = call_openai_compatible_subnet(
+        SUBNET_REGISTRY["heyditto"],
+        "ditto_test",
+        "sys",
+        "usr",
+        transport=httpx.MockTransport(malformed_json_handler),
+    )
+    assert json_attempts["count"] == 2
+    assert res_json.text == "Recovered after invalid JSON"
+
+    timeout_attempts = {"count": 0}
+
+    def timeout_handler(req: httpx.Request) -> httpx.Response:
+        timeout_attempts["count"] += 1
+        if timeout_attempts["count"] == 1:
+            raise httpx.ReadTimeout("transient read timeout", request=req)
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": "Recovered after timeout"}}],
+                "usage": {"total_tokens": 95},
+            },
+        )
+
+    res_timeout = call_openai_compatible_subnet(
+        SUBNET_REGISTRY["sybil"],
+        "sybil_test",
+        "sys",
+        "usr",
+        transport=httpx.MockTransport(timeout_handler),
+    )
+    assert timeout_attempts["count"] == 2
+    assert res_timeout.text == "Recovered after timeout"

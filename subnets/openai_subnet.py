@@ -123,6 +123,10 @@ def call_openai_compatible_subnet(
                 resp = client.post(url, headers=headers, json=payload)
         except httpx.TimeoutException as exc:
             elapsed = (time.perf_counter() - started) * 1000.0
+            if attempt < max_attempts - 1:
+                if transport is None:
+                    time.sleep(0.6)
+                continue
             raise SubnetCallError(
                 f"{spec.name} (SN{spec.netuid}) timed out after {elapsed:.0f} ms."
             ) from exc
@@ -146,6 +150,10 @@ def call_openai_compatible_subnet(
             data = resp.json()
             content = data["choices"][0]["message"]["content"]
         except (ValueError, KeyError, IndexError, TypeError) as exc:
+            if attempt < max_attempts - 1:
+                if transport is None:
+                    time.sleep(0.6)
+                continue
             raise SubnetCallError(
                 f"{spec.name} (SN{spec.netuid}) returned invalid JSON structure."
             ) from exc

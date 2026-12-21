@@ -274,6 +274,16 @@ def render_evidence_cards(signals: list[SearchSignal]) -> None:
     cards_html = []
     for sig in signals:
         src_badge = status_pill("live" if sig.source == "web" else "fallback_live" if sig.source == "x" else "simulated", sig.source.upper())
+        cat_map = {
+            "commercial": ("cyan", "COMMERCIAL"),
+            "oss": ("violet", "OSS REPO"),
+            "community": ("fallback_live", "COMMUNITY"),
+        }
+        cat_badge = (
+            " " + status_pill(*cat_map[sig.category])
+            if sig.category in cat_map
+            else ""
+        )
         link_html = (
             f'<a href="{html.escape(sig.url)}" target="_blank">Open Source ↗</a>'
             if sig.url
@@ -281,7 +291,7 @@ def render_evidence_cards(signals: list[SearchSignal]) -> None:
         )
         cards_html.append(
             f'<div class="ev-card">'
-            f'<div>{src_badge}</div>'
+            f'<div>{src_badge}{cat_badge}</div>'
             f'<div class="ev-title">{html.escape(sig.title)}</div>'
             f'<div class="ev-snippet">{html.escape(sig.snippet)}</div>'
             f'<div class="ev-meta"><span>Date: {html.escape(sig.published_at or "n/a")}</span>{link_html}</div>'
