@@ -115,15 +115,18 @@ def call_openai_compatible_subnet(
         "stream": False,
     }
 
-    max_attempts = 2
+    max_attempts = 3
+    timeout_retries = 0
     for attempt in range(max_attempts):
         started = time.perf_counter()
+        attempt_timeout = timeout_seconds if attempt == 0 else min(timeout_seconds, 20.0)
         try:
-            with httpx.Client(timeout=timeout_seconds, transport=transport) as client:
+            with httpx.Client(timeout=attempt_timeout, transport=transport) as client:
                 resp = client.post(url, headers=headers, json=payload)
         except httpx.TimeoutException as exc:
             elapsed = (time.perf_counter() - started) * 1000.0
-            if attempt < max_attempts - 1:
+            if timeout_retries < 1 and attempt < max_attempts - 1:
+                timeout_retries += 1
                 if transport is None:
                     time.sleep(0.6)
                 continue

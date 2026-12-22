@@ -91,17 +91,25 @@ def _is_anecdote_domain(url: str) -> bool:
 
 
 def _is_topic_relevant(title: str, snippet: str, relevance_terms: list[str]) -> bool:
-    haystack = f"{title} {snippet}".lower()
+    title_low = title.lower()
+    haystack = f"{title_low} {snippet.lower()}"
     if not relevance_terms:
         return True
     matches = sum(1 for term in relevance_terms if re.search(rf"\b{re.escape(term)}\w*", haystack))
-    return matches >= (2 if len(relevance_terms) >= 2 else 1)
+    needed = 2 if len(relevance_terms) >= 2 else 1
+    if len(relevance_terms) >= 4:
+        has_title_hit = any(re.search(rf"\b{re.escape(term)}\w*", title_low) for term in relevance_terms)
+        return matches >= needed and has_title_hit
+    return matches >= needed
 
 
 def _classify_hn_signal(title: str, url: str) -> Literal["commercial", "community"]:
     low = title.lower()
     host = (urlparse(url).hostname or "").lower()
-    if "show hn" in low or "launch hn" in low or ("news.ycombinator.com" not in host):
+    commercial_hints = ("saas", "b2b", "crm", "platform", "pricing", "support", "agent", "invoice", "fleet", "clinic")
+    if "launch hn" in low or ("show hn" in low and any(h in low for h in commercial_hints)):
+        return "commercial"
+    if "news.ycombinator.com" not in host and any(h in low for h in commercial_hints):
         return "commercial"
     return "community"
 

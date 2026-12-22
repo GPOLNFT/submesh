@@ -751,8 +751,9 @@ def test_full_exports_showcase_fixture_and_pills() -> None:
     assert set(showcase.brief.cited_urls).issubset({s.url for s in showcase.signals})
     assert set(showcase.brief.cited_urls).isdisjoint(set(showcase.brief.related_urls))
     assert (set(showcase.brief.cited_urls) | set(showcase.brief.related_urls)).issubset({s.url for s in showcase.signals})
-    assert len(showcase.brief.cited_urls) + len(showcase.brief.related_urls) > 0
-    assert "Near-Tie" in showcase.arena.recommended_winner
+    assert len(showcase.brief.cited_urls) == 6
+    assert showcase.brief.related_urls == []
+    assert showcase.arena.recommended_winner == "SN4 (Sybil Hub (Targon))"
     assert all(datetime.strptime(s.published_at, "%Y-%m-%d") >= datetime(2025, 6, 1) for s in showcase.signals)
     assert showcase.distinct_live_netuids == [4, 118]
     assert showcase.chain_anchor is not None and showcase.chain_anchor.netuid == 19 and showcase.chain_anchor.status == "live"
@@ -770,13 +771,13 @@ def test_full_exports_showcase_fixture_and_pills() -> None:
     assert "UNGROUNDED" not in html_doc
     assert "Chain Anchor:** SN19" in md_doc
     assert "Target Personas" in md_doc
-    assert "Related Verified Sources" in md_doc
-    assert "Cited Evidence URLs" not in md_doc
+    assert "Cited Evidence URLs" in md_doc
+    assert "Related Verified Sources" not in md_doc
     assert "Subnet Arena" in md_doc
     assert "Generated At:" in md_doc
     assert "Target Personas" in html_doc
-    assert "Related Verified Sources" in html_doc
-    assert "Cited Evidence URLs" not in html_doc
+    assert "Cited Evidence URLs" in html_doc
+    assert "Related Verified Sources" not in html_doc
     assert "Subnet Arena" in html_doc
     assert pdf_bytes.startswith(b"%PDF-")
 

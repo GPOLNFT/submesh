@@ -1,4 +1,4 @@
-# HackQuest Project & Checkpoint #2 Submission Copy
+# HackQuest Project & Checkpoint #5 Submission Copy
 
 Use these ready-to-paste fields when editing **SubMesh** on HackQuest (`https://www.hackquest.io/projects/SubMesh`) after signing in.
 
@@ -11,7 +11,8 @@ Use these ready-to-paste fields when editing **SubMesh** on HackQuest (`https://
 - **GitHub Repository:** `https://github.com/GPOLNFT/submesh`
 - **Tech Stack Tags:** `Python`, `Streamlit`, `Bittensor`, `Pydantic`, `HTTPX`
 - **Project Logo File to Upload:** `docs/branding/submesh-logo.png`
-- **Demo Video File to Upload:** `docs/demo/submesh_demo.mp4` (2m 26s, 1440x900 MP4, 10.8 MB)
+- **Demo Video File to Upload:** `docs/demo/submesh_demo.mp4` (117.6s walkthrough MP4)
+- **Pitch Video File to Upload:** `docs/demo/submesh_pitch.mp4` (82.4s executive pitch MP4)
 
 ---
 
@@ -28,15 +29,15 @@ SubMesh solves this in one workspace. You enter a business challenge, target cus
 
 ---
 
-## 3. Checkpoint #2 Update Text
+## 3. Checkpoint #5 Update Text
 
-Checkpoint #2 builds on the initial architecture with live Bittensor subnet execution, transparent comparisons, and zero-dead-end UX:
+Checkpoint #5 adds empirical multi-run proof, strict citation integrity, and operational hardening:
 
-- Verified live API execution across **SN4 (Sybil Hub)**, **SN118 (HeyDitto)**, **SN64 (Chutes live catalog + token pricing)**, **Taostats Gamma** (`services` + `service-urls`), and keyless **Finney Public RPC**.
-- Added **one-click Live Showcase (`SN4 + SN118`)** and **one-click SN22 402 recovery** so every user and judge can test a real run smoothly without hitting paywalls or broken flows.
-- Added zero-cost SN22 balance health check (`GET /desearch/balance`), parallel subnet diagnostics, 3-way cost accounting (`Actual / Estimated / Unknown`), and full PDF/HTML/Markdown exports.
-- Expanded automated CI tests to **24/24 passing** on GitHub Actions.
-- Recorded the **2m 26s narrated walkthrough video** (`docs/demo/submesh_demo.mp4`).
+- **6-Scenario Live Empirical Scoreboard (`docs/BENCHMARK.md`):** Measured live across 6 distinct industries (`PulseDesk AI`, `KavaFlow`, `FinLedger`, `ShipGuard`, `ClinicSync`, `FleetVolt`) using real `SN4` + `SN118` inference and HTTP-200 verified Public Web search (`6/6` grounded, `4/6` dual-AI Arena completed, `2/6` `SN118` empty-completion failures logged openly while `SN4` completed the brief, `$0.001796` total cost).
+- **Strict Citation Integrity & Freshness Tiers:** Separated directly cited `cited_urls` from backup `related_urls` across Markdown/HTML/PDF exports, and added dynamic freshness tier badges (`VERY FRESH`, `RECENT`, `AGING`, `HISTORICAL`, `STALE / UNDATED`).
+- **Arena Near-Tie Guard & Unverified-URL Penalty:** Prevents claiming a decisive winner when two subnets score within `1.5` points, and deducts points for unverified URLs outside retrieved signals.
+- **69/69 Automated CI Tests:** Expanded `tests/test_invariants.py` and `tests/test_router.py` covering all freshness boundaries, URL scheme safety, XSS escaping, retry recovery, and benchmark ledger validation.
+- **Separate Executive Pitch & Demo Videos:** Distinct `submesh_pitch.mp4` (82.4s) and `submesh_demo.mp4` (117.6s) assets uploaded alongside 4 refreshed UI screenshots.
 
 ---
 

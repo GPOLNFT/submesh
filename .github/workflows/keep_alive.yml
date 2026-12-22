@@ -26,19 +26,30 @@ jobs:
           with sync_playwright() as p:
               browser = p.chromium.launch(headless=True)
               page = browser.new_page(viewport={"width": 1280, "height": 800})
-              page.goto(URL, wait_until="domcontentloaded", timeout=60000)
-              page.wait_for_timeout(5000)
-              wake_btn = page.get_by_role("button", name="Yes, get this app back up!")
-              if wake_btn.count() > 0:
-                  print("App was asleep, clicking wake button...")
-                  wake_btn.first.click()
-                  page.wait_for_timeout(30000)
-              page.wait_for_timeout(5000)
-              sleep_still = page.get_by_role("button", name="Yes, get this app back up!").count()
-              assert sleep_still == 0, "Streamlit app failed to wake up from sleep screen."
+              woken = False
+              last_body = ""
+              for attempt in range(2):
+                  page.goto(URL, wait_until="domcontentloaded", timeout=60000)
+                  for _ in range(25):
+                      page.wait_for_timeout(3000)
+                      wake_btn = page.get_by_role("button", name="Yes, get this app back up!")
+                      if wake_btn.count() > 0:
+                          print(f"[Attempt {attempt + 1}] App was asleep, clicking wake button...")
+                          wake_btn.first.click()
+                          page.wait_for_timeout(5000)
+                          continue
+                      try:
+                          last_body = page.inner_text("body")
+                      except Exception:
+                          last_body = ""
+                      if len(last_body) > 200 and ("SubMesh" in last_body or "Intelligence Studio" in last_body):
+                          woken = True
+                          break
+                  if woken:
+                      break
+                  print(f"[Attempt {attempt + 1}] App still loading (chars={len(last_body)}), retrying...")
               title = page.title()
-              body_len = len(page.inner_text("body"))
-              print(f"Page title={title!r}, rendered_chars={body_len}")
-              assert body_len > 200, f"Unexpected empty app body: {body_len}"
+              print(f"Page title={title!r}, rendered_chars={len(last_body)}, woken={woken}")
+              assert woken, f"Streamlit app failed to load SubMesh UI (chars={len(last_body)})"
               browser.close()
           EOF

@@ -397,7 +397,7 @@ def run_submesh_pipeline(
             p_total = arena_result.primary_score.total_score if arena_result.primary_score else -1.0
             s_total = arena_result.secondary_score.total_score if arena_result.secondary_score else -1.0
             if p_total >= 0 and s_total >= 0:
-                if abs(p_total - s_total) < 1.5:
+                if abs(p_total - s_total) <= 1.5:
                     arena_result.recommended_winner = (
                         f"Near-Tie (SN{arena_result.primary_netuid} {p_total:.1f} vs "
                         f"SN{arena_result.secondary_netuid} {s_total:.1f} within 1.5 pts)"
