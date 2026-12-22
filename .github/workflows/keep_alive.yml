@@ -32,16 +32,30 @@ jobs:
                   page.goto(URL, wait_until="domcontentloaded", timeout=60000)
                   for _ in range(25):
                       page.wait_for_timeout(3000)
-                      wake_btn = page.get_by_role("button", name="Yes, get this app back up!")
-                      if wake_btn.count() > 0:
-                          print(f"[Attempt {attempt + 1}] App was asleep, clicking wake button...")
-                          wake_btn.first.click()
+                      wake_clicked = False
+                      for frame in [page.main_frame, *page.frames]:
+                          try:
+                              btn = frame.get_by_role("button", name="Yes, get this app back up!")
+                              if btn.count() > 0:
+                                  print(f"[Attempt {attempt + 1}] App was asleep, clicking wake button...")
+                                  btn.first.click()
+                                  wake_clicked = True
+                                  break
+                          except Exception:
+                              continue
+                      if wake_clicked:
                           page.wait_for_timeout(5000)
                           continue
-                      try:
-                          last_body = page.inner_text("body")
-                      except Exception:
-                          last_body = ""
+
+                      combined_text = []
+                      for frame in [page.main_frame, *page.frames]:
+                          try:
+                              txt = frame.inner_text("body")
+                              if txt:
+                                  combined_text.append(txt)
+                          except Exception:
+                              continue
+                      last_body = "\n".join(combined_text)
                       if len(last_body) > 200 and ("SubMesh" in last_body or "Intelligence Studio" in last_body):
                           woken = True
                           break
