@@ -1,0 +1,70 @@
+{
+  "generated_at_utc": "2026-12-22 18:00:04 UTC",
+  "scenarios": [
+    {
+      "scenario": "PulseDesk AI",
+      "single_llm_model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "single_llm_latency_ms": 6127.3,
+      "single_llm_emitted_count": 0,
+      "single_llm_verified_count": 0,
+      "single_llm_failed_count": 0,
+      "single_llm_url_checks": [],
+      "submesh_latency_ms": 33041.2,
+      "submesh_verified_sources": 6,
+      "submesh_cited_urls": 6,
+      "submesh_dual_ai": true
+    },
+    {
+      "scenario": "FinLedger",
+      "single_llm_model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "single_llm_latency_ms": 5516.6,
+      "single_llm_emitted_count": 5,
+      "single_llm_verified_count": 2,
+      "single_llm_failed_count": 3,
+      "single_llm_url_checks": [
+        {
+          "url": "https://www.score.org/resource/blog-post/why-cash-flow-management-critical-small-business-success",
+          "ok": false,
+          "status": "HTTP 403"
+        },
+        {
+          "url": "https://www.nfib.com/content/legal-central/business-operations/small-business-cash-flow-challenges/",
+          "ok": false,
+          "status": "HTTP 403"
+        },
+        {
+          "url": "https://quickbooks.intuit.com/r/cash-flow/cash-flow-management/",
+          "ok": false,
+          "status": "HTTP 404"
+        },
+        {
+          "url": "https://www.xero.com/us/accounting-software/bank-reconciliation/",
+          "ok": true,
+          "status": "HTTP 200"
+        },
+        {
+          "url": "https://www.imanet.org/insights-and-trends/technology-and-analytics/automation-in-accounting",
+          "ok": true,
+          "status": "HTTP 200"
+        }
+      ],
+      "submesh_latency_ms": 19350.9,
+      "submesh_verified_sources": 6,
+      "submesh_cited_urls": 6,
+      "submesh_dual_ai": true
+    },
+    {
+      "scenario": "ClinicSync",
+      "single_llm_model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "single_llm_latency_ms": 4867.4,
+      "single_llm_emitted_count": 0,
+      "single_llm_verified_count": 0,
+      "single_llm_failed_count": 0,
+      "single_llm_url_checks": [],
+      "submesh_latency_ms": 29708.6,
+      "submesh_verified_sources": 6,
+      "submesh_cited_urls": 6,
+      "submesh_dual_ai": true
+    }
+  ]
+}

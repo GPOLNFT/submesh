@@ -329,3 +329,14 @@ def test_arena_near_tie_boundary_at_exactly_1_5_points() -> None:
 
     decisive_label = _resolve_arena_winner_label(4, "Sybil Hub", 86.2, 118, "HeyDitto", 87.8)
     assert decisive_label == "SN118 (HeyDitto)"
+
+
+def test_single_llm_baseline_ledger_is_valid() -> None:
+    import json
+
+    baseline_path = ROOT_DIR / "data" / "single_llm_baseline.json"
+    data = json.loads(baseline_path.read_text(encoding="utf-8"))
+    scenarios = data["scenarios"]
+    assert len(scenarios) == 3
+    assert all(s["submesh_verified_sources"] == 6 and s["submesh_cited_urls"] == 6 for s in scenarios)
+    assert sum(s["single_llm_failed_count"] for s in scenarios) >= 1

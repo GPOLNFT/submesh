@@ -21,14 +21,16 @@ Measured live across 6 distinct industry prompts on 2026-12-22 16:17:06 UTC usin
 | ClinicSync | verified_live | 6 | 6 / 0 | 83.1 | 78.2 | SN4 (Sybil Hub (Targon)) | 29.7s | $0.000484 (2 unknown) | None |
 | FleetVolt | verified_live | 6 | 4 / 0 | 89.5 | 85.7 | SN4 (Sybil Hub (Targon)) | 22.6s | $0.000530 (2 unknown) | None |
 
-## Single-LLM Baseline vs SubMesh (3 Live Scenarios)
+## Single-LLM Baseline vs SubMesh (3 Live Scenarios, `data/single_llm_baseline.json`)
 
-Measured live on Dec 22, 2026 by running the exact same 3 business prompts through a standalone `SN4` call (no web search, no URL verification, no second subnet) versus the full SubMesh workflow:
+Measured live on Dec 22, 2026 (`18:00:04 UTC`) by running 3 identical prompts through a standalone `SN4` call (`deepseek-ai/DeepSeek-V4.1-Flash-1017`, no web search, no URL check) versus the full SubMesh workflow:
 
-| Scenario | Single-LLM Emitted URLs | Single-LLM Live HTTP-200 | SubMesh Verified HTTP-200 | SubMesh Cited & Verified | Dual-AI Second Opinion |
+| Scenario | Single-LLM Latency | Single-LLM Emitted URLs | Single-LLM Live HTTP-200 | SubMesh Latency | SubMesh Verified & Cited HTTP-200 |
 | --- | --- | --- | --- | --- | --- |
-| PulseDesk AI | 5 URLs (5.4s) | 3 / 5 (2 dead/unverified) | 6 / 6 (100%) | 6 / 6 | Yes (SN4 91.9 vs SN118 52.0) |
-| FinLedger | 8 URLs (5.9s) | 6 / 8 (2 dead/unverified) | 6 / 6 (100%) | 6 / 6 | Yes (SN118 87.8 vs SN4 86.3) |
-| ClinicSync | 0 URLs (5.4s) | 0 / 0 (zero sources) | 6 / 6 (100%) | 6 / 6 | Yes (SN4 83.1 vs SN118 78.2) |
-| **Total** | **13 URLs** | **9 / 13 (4 dead, 1 empty)** | **18 / 18 (100%)** | **18 / 18 (0 dead)** | **3 / 3 Dual-Subnet Runs** |
+| PulseDesk AI | 6.1s | 0 URLs | 0 / 0 (no sources) | 33.0s | 6 / 6 (100%) |
+| FinLedger | 5.5s | 5 URLs | 2 / 5 (HTTP 403, 403, 404) | 19.4s | 6 / 6 (100%) |
+| ClinicSync | 4.9s | 0 URLs | 0 / 0 (no sources) | 29.7s | 6 / 6 (100%) |
+| **Total** | **avg 5.5s** | **5 URLs** | **2 / 5 (2 empty runs, 3 failed/unverified)** | **avg 27.4s** | **18 / 18 (0 failed)** |
+
+Raw URL checks saved in `data/single_llm_baseline.json` (`FinLedger` failed URLs: `score.org` HTTP 403, `nfib.com` HTTP 403, `quickbooks.intuit.com` HTTP 404; passed URLs: `xero.com` HTTP 200, `imanet.org` HTTP 200). SubMesh trades ~22s of extra latency for live HTTP-200 verification and dual-subnet comparison.
 

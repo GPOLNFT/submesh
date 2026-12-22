@@ -34,7 +34,7 @@ SubMesh is not a wrapper around one centralized API:
 ---
 
 ## Slide 5: Engineering Verification & Honesty
-- **70/70 Automated CI Tests:** Verified locally (Python 3.14) and via GitHub Actions (Python 3.12), enforcing fresh HTTP-200 showcase URLs (`<= 540d`, no anecdote/personal blog domains, explicit `commercial` / `oss` / `community` category labels), strict `cited_urls` vs `related_urls` signal-matching lock, Arena 1.5-pt near-tie guard & unverified-URL penalty, `2 Live AI Subnets (SN4 + SN118)` separated from `SN19 Chain Anchor`, 10-minute public web caching, and empty/malformed-JSON/timeout retry recovery.
+- **71/71 Automated CI Tests:** Verified locally (Python 3.14) and via GitHub Actions (Python 3.12), enforcing fresh HTTP-200 showcase URLs (`<= 540d`, no anecdote/personal blog domains, explicit `commercial` / `oss` / `community` category labels), strict `cited_urls` vs `related_urls` signal-matching lock, Arena 1.5-pt near-tie guard & unverified-URL penalty, `2 Live AI Subnets (SN4 + SN118)` separated from `SN19 Chain Anchor`, 10-minute public web caching, and empty/malformed-JSON/timeout retry recovery.
 - **6-Scenario Live Empirical Scoreboard (`docs/BENCHMARK.md`):** Measured live across 6 industries (`$0.001796` total cost, `28.7s` avg latency): `6/6` grounded with `6` live HTTP-200 URLs each; `4/6` dual-AI Arena completed (`SN4` won 3, `SN118` won 1) while `2/6` logged `SN118` empty-completion failures openly as `SN4` completed the brief.
 - **Cost & Score Honesty:** Showcase uses `$0` out-of-pocket (`$0.0002` measured, `3` unbilled `unknown` calls, `6/6` directly cited `cited_urls`). Both Arena AIs compete on the same `6` sources (`SN4 85.3` vs `SN118 66.9`), while the `<= 1.5` pt Near-Tie guard prevents false winners on close runs.
 - **3-Way Cost Accounting:** Clearly distinguishes `Actual` provider billing, `Estimated` token-rate pricing (via Chutes `/v1/models`), and `Unknown` costs.
@@ -53,7 +53,7 @@ SubMesh is not a wrapper around one centralized API:
 ---
 
 ## Slide 7: Go-To-Market & Milestones
-- **Completed (Dec 8 to Dec 21, 2026):** Core multi-subnet router with retry, Obsidian SaaS UI, verified fresh grounded showcase (`6/6` HTTP-200 sources `<= 540d`, `SN4 + SN118` AI subnets + `SN19` Chain Anchor), auto SN22 gating, Taostats Gamma explorer, Streamlit Cloud live Secrets with 6h keep-alive, `27/27` CI tests, demo video, and HackQuest submission.
+- **Completed (Dec 8 to Dec 22, 2026):** Core multi-subnet router with retry, Obsidian SaaS UI, verified fresh grounded showcase (`6/6` HTTP-200 sources `<= 540d`, `SN4 + SN118` AI subnets + `SN19` Chain Anchor), 6-scenario live empirical benchmark + 3-scenario Single-LLM baseline (`data/single_llm_baseline.json`), auto SN22 gating, Taostats Gamma explorer, Streamlit Cloud live Secrets with 6h keep-alive, `71/71` CI tests, demo & pitch videos, and HackQuest submission.
 - **Optional Future Expansion:** Add funded SN22 and SN64/SN19 LLM credits for deeper proprietary X/Reddit signals and paid inference fallback, and onboard 5 to 10 founder pilot workspaces.
 
 ---
