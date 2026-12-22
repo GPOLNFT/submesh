@@ -85,6 +85,13 @@ Centralized chatbots lock you into one provider, hide sources when search fails,
 | **Search Wrappers (Perplexity)** | Web links only | Single synthesis pass | No cross-provider failover | Opaque per-query cost |
 | **SubMesh (Track 3 Multi-Subnet)** | `SN22` DeSearch + Strict 402 Guard | `SN4` vs `SN118` Arena Scoring (with 1.5-pt Near-Tie Guard) | Multi-hop `SN4 -> SN118 -> SN64 -> SN19` | `Actual / Estimated / Unknown` per step |
 
+### Live 6-Scenario Empirical Scoreboard ([Full Ledger](./docs/BENCHMARK.md))
+
+Measured live on Dec 22, 2026 across 6 distinct industry prompts (`PulseDesk AI`, `KavaFlow`, `FinLedger`, `ShipGuard`, `ClinicSync`, `FleetVolt`) using real `SN4` + `SN118` inference and HTTP-200 verified Public Web search (`$0.001796` total measured cost, `28.7s` average latency):
+
+- **6/6 Grounded:** Every run retrieved `6` live HTTP-200 verified sources (`2` to `6` directly cited in `cited_urls`).
+- **4/6 Dual-AI Arena + 2/6 Honest Single-Subnet Isolation:** `SN4` won `PulseDesk AI` (`91.9` vs `52.0`), `ClinicSync` (`83.1` vs `78.2`), and `FleetVolt` (`89.5` vs `85.7`); `SN118` won `FinLedger` (`87.8` vs `86.3`). In `2` runs (`KavaFlow`, `ShipGuard`), `SN118` returned an empty completion after retry and SubMesh logged the failure openly while `SN4` completed the brief.
+
 ### Why SubMesh Beats a Single Centralized Prompt (5-Scenario Verification)
 
 Across 5 startup launch scenarios (`PulseDesk AI`, `KavaFlow`, `FinLedger`, `ShipGuard`, `ClinicSync`) tested in our automated suite and live showcase:
@@ -143,7 +150,7 @@ Keyless **Finney Mainnet RPC**, **SN64 Live Model Catalog**, **Offline Demo Prev
 ## Automated Tests & CI
 
 Verified locally on Python 3.14 and via GitHub Actions (`ubuntu-latest`, Python 3.12):
-- **29/29 unit tests passing (`pytest -v`)** covering HTTP `401/429/500`, empty-completion/malformed-JSON/timeout retry, 3-hop failover (`SN4 -> SN118 -> SN64`), zero-cost DeSearch `/desearch/balance` health checks, automatic SN22 readiness gating, HN/GitHub freshness tiers (`Very Fresh`, `Recent`, `Aging`, `Historical`, `<= 540d`), anecdote domain exclusion, `commercial`/`oss`/`community` source labels, 10-minute public web caching, relevance & HTTP `200..399` filtering, SN19 Blockmachine chain anchor isolation (`distinct_live_netuids == [4, 118]`), Chutes token-rate estimated pricing, JSON repair retry, P0 evidence guard, strict `cited_urls` vs `related_urls` reconciliation against verified signals, Arena near-tie guard & unverified-URL penalty, single-key Live Arena guard, Taostats `/v1/gamma/services` + `/v1/gamma/service-urls` normalization, Pydantic `DesearchResponse` compatibility, SVG/HTML XSS escaping, **strictly verified fresh grounded `showcase_run.json` (`6/6` fresh non-anecdote URLs, `evidence_support 26.5/30`)**, and complete Markdown/HTML/PDF exports.
+- **69/69 unit & invariant tests passing (`pytest -v`)** covering HTTP `401/429/500`, empty-completion/malformed-JSON/timeout retry, 3-hop failover (`SN4 -> SN118 -> SN64`), zero-cost DeSearch `/desearch/balance` health checks, automatic SN22 readiness gating, HN/GitHub freshness tiers (`Very Fresh`, `Recent`, `Aging`, `Historical`, `<= 540d` exact boundaries), anecdote domain exclusion, `commercial`/`oss`/`community` source labels, 10-minute public web caching, relevance & HTTP `200..399` filtering, SN19 Blockmachine chain anchor isolation (`distinct_live_netuids == [4, 118]`), Chutes token-rate estimated pricing, JSON repair retry, P0 evidence guard, strict `cited_urls` vs `related_urls` reconciliation against verified signals, Arena near-tie guard, score bounds & unverified-URL penalty, single-key Live Arena guard, Taostats `/v1/gamma/services` + `/v1/gamma/service-urls` normalization, Pydantic `DesearchResponse` compatibility, SVG/HTML XSS escaping, **strictly verified fresh grounded `showcase_run.json` (`6/6` fresh non-anecdote URLs, `evidence_support 26.5/30`)**, `benchmark_runs.json` ledger validation, and complete Markdown/HTML/PDF exports.
 
 ```bash
 pytest -v
@@ -158,7 +165,7 @@ pytest -v
 - [HackQuest Submission Copy & Checklist](./docs/HACKQUEST_SUBMISSION.md)
 - **Dec 8 to Dec 13, 2026:** Core Python architecture, Multi-Subnet Router, Obsidian SaaS Command Center UI, initial CI suite.
 - **Dec 14 to Dec 19, 2026 (Checkpoint #2 & Initial Submission):** Live SN4 and SN118 verification, SN22 zero-cost balance check, 3-way cost accounting, Taostats Gamma URL explorer, hosted live app (`submesh-bittensor.streamlit.app`), 2m 26s walkthrough video, Pitch Deck, and initial HackQuest submission.
-- **Dec 20 to Jan 12, 2027 (Final Judging Polish):** Grounded zero-cost showcase refreshed with `6/6` HTTP-verified commercial URLs `<= 540d` old (`$0` out-of-pocket, `$0.0009` measured, anecdote/blog domains excluded), strict `cited_urls` integrity lock, Arena 1.5-pt near-tie guard & unverified-URL penalty, honest `2 Live AI Subnets + SN19 Chain Anchor` framing, 10-minute public web cache, empty/malformed-JSON/timeout retry recovery, `29/29` CI tests, keep-alive every 6h, Streamlit Secrets live, updated GitHub metadata, refreshed screenshots, separate executive pitch & demo videos, and HackQuest Checkpoint #4.
+- **Dec 20 to Jan 12, 2027 (Final Judging Polish):** Grounded zero-cost showcase refreshed with `6/6` HTTP-verified commercial URLs `<= 540d` old (`$0` out-of-pocket, `$0.0009` measured, anecdote/blog domains excluded), 6-scenario live empirical benchmark (`docs/BENCHMARK.md`, `6/6` grounded, `$0.001796` total), strict `cited_urls` vs `related_urls` integrity lock, freshness tier badges, Arena 1.5-pt near-tie guard & unverified-URL penalty, honest `2 Live AI Subnets + SN19 Chain Anchor` framing, 10-minute public web cache, empty/malformed-JSON/timeout retry recovery, `69/69` CI tests, keep-alive every 6h, Streamlit Secrets live, updated GitHub metadata, refreshed screenshots, separate executive pitch & demo videos, and HackQuest Checkpoint #4.
 
 ---
 

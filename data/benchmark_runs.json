@@ -1,0 +1,158 @@
+{
+  "generated_at_utc": "2026-12-22 16:17:06 UTC",
+  "total_runs": 6,
+  "runs": [
+    {
+      "business_name": "PulseDesk AI",
+      "target_audience": "SaaS support leads",
+      "evidence_status": "verified_live",
+      "signals_count": 6,
+      "cited_urls_count": 6,
+      "related_urls_count": 0,
+      "sn4_score": 91.9,
+      "sn118_score": 52.0,
+      "arena_outcome": "SN4 (Sybil Hub (Targon))",
+      "total_latency_ms": 33041.2,
+      "actual_cost_usd": 0.000181,
+      "unknown_calls": 2,
+      "distinct_live_netuids": [
+        4,
+        118
+      ],
+      "chain_anchor_block": null,
+      "errors": [],
+      "top_urls": [
+        "https://www.helpkit.so/blog/how-we-achieved-sub-2-percent-churn-saas",
+        "https://heydeacon.com",
+        "https://authority.bhaviavelayudhan.com/"
+      ]
+    },
+    {
+      "business_name": "KavaFlow",
+      "target_audience": "Remote software engineers & indie founders",
+      "evidence_status": "verified_live",
+      "signals_count": 6,
+      "cited_urls_count": 6,
+      "related_urls_count": 0,
+      "sn4_score": 83.4,
+      "sn118_score": null,
+      "arena_outcome": "Only SN4 (Sybil Hub (Targon)) succeeded",
+      "total_latency_ms": 30149.7,
+      "actual_cost_usd": 0.0,
+      "unknown_calls": 2,
+      "distinct_live_netuids": [
+        4
+      ],
+      "chain_anchor_block": null,
+      "errors": [
+        "Arena SN118 (HeyDitto) failed: HeyDitto (SN118) returned empty completion text."
+      ],
+      "top_urls": [
+        "https://apps.apple.com/us/app/coffeezip-coffee-shop-finder/id6755054258",
+        "https://roastdb.com",
+        "https://beangenie.coffee"
+      ]
+    },
+    {
+      "business_name": "FinLedger",
+      "target_audience": "SMB finance managers & bookkeepers",
+      "evidence_status": "verified_live",
+      "signals_count": 6,
+      "cited_urls_count": 6,
+      "related_urls_count": 0,
+      "sn4_score": 86.3,
+      "sn118_score": 87.8,
+      "arena_outcome": "SN118 (HeyDitto)",
+      "total_latency_ms": 19350.9,
+      "actual_cost_usd": 0.000601,
+      "unknown_calls": 2,
+      "distinct_live_netuids": [
+        4,
+        118
+      ],
+      "chain_anchor_block": null,
+      "errors": [],
+      "top_urls": [
+        "https://www.jaikin.eu/en/blog/controleur-gestion-n8n",
+        "https://cocoindex.io/blogs/etl-to-snowflake",
+        "https://www.invoicezap.eu/"
+      ]
+    },
+    {
+      "business_name": "ShipGuard",
+      "target_audience": "DevOps & platform engineering teams",
+      "evidence_status": "verified_live",
+      "signals_count": 6,
+      "cited_urls_count": 2,
+      "related_urls_count": 0,
+      "sn4_score": 88.9,
+      "sn118_score": null,
+      "arena_outcome": "Only SN4 (Sybil Hub (Targon)) succeeded",
+      "total_latency_ms": 37643.4,
+      "actual_cost_usd": 0.0,
+      "unknown_calls": 3,
+      "distinct_live_netuids": [
+        4
+      ],
+      "chain_anchor_block": null,
+      "errors": [
+        "Arena SN118 (HeyDitto) failed: HeyDitto (SN118) returned empty completion text."
+      ],
+      "top_urls": [
+        "https://github.com/PardixLabs/feraldeps-core",
+        "https://depwarden.in/blog/npm-pypi-typosquatting-2026-report",
+        "https://www.landh.tech/blog/20250610-netflix-vulnerability-dependency-confusion/"
+      ]
+    },
+    {
+      "business_name": "ClinicSync",
+      "target_audience": "Independent dental & medical clinic owners",
+      "evidence_status": "verified_live",
+      "signals_count": 6,
+      "cited_urls_count": 6,
+      "related_urls_count": 0,
+      "sn4_score": 83.1,
+      "sn118_score": 78.2,
+      "arena_outcome": "SN4 (Sybil Hub (Targon))",
+      "total_latency_ms": 29708.6,
+      "actual_cost_usd": 0.000484,
+      "unknown_calls": 2,
+      "distinct_live_netuids": [
+        4,
+        118
+      ],
+      "chain_anchor_block": null,
+      "errors": [],
+      "top_urls": [
+        "https://news.ycombinator.com/item?id=47617852",
+        "https://github.com/tansive/tansive",
+        "https://github.com/MikeloAde66/Patient-intake-automation"
+      ]
+    },
+    {
+      "business_name": "FleetVolt",
+      "target_audience": "Commercial EV delivery fleet operators",
+      "evidence_status": "verified_live",
+      "signals_count": 6,
+      "cited_urls_count": 4,
+      "related_urls_count": 0,
+      "sn4_score": 89.5,
+      "sn118_score": 85.7,
+      "arena_outcome": "SN4 (Sybil Hub (Targon))",
+      "total_latency_ms": 22558.0,
+      "actual_cost_usd": 0.00053,
+      "unknown_calls": 2,
+      "distinct_live_netuids": [
+        4,
+        118
+      ],
+      "chain_anchor_block": null,
+      "errors": [],
+      "top_urls": [
+        "https://electrek.co/2026/05/10/frankfurt-expands-commercial-ev-fleet-with-10-new-vocational-trucks/",
+        "https://honeylabs.net",
+        "https://github.com/golf-mcp/golf-scanner"
+      ]
+    }
+  ]
+}
