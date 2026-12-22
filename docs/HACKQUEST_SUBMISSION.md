@@ -35,8 +35,8 @@ Checkpoint #5 adds empirical multi-run proof, strict citation integrity, and ope
 
 - **6-Scenario Live Empirical Scoreboard (`docs/BENCHMARK.md`):** Measured live across 6 distinct industries (`PulseDesk AI`, `KavaFlow`, `FinLedger`, `ShipGuard`, `ClinicSync`, `FleetVolt`) using real `SN4` + `SN118` inference and HTTP-200 verified Public Web search (`6/6` grounded, `4/6` dual-AI Arena completed, `2/6` `SN118` empty-completion failures logged openly while `SN4` completed the brief, `$0.001796` total cost).
 - **Strict Citation Integrity & Freshness Tiers:** Separated directly cited `cited_urls` from backup `related_urls` across Markdown/HTML/PDF exports, and added dynamic freshness tier badges (`VERY FRESH`, `RECENT`, `AGING`, `HISTORICAL`, `STALE / UNDATED`).
-- **Arena Near-Tie Guard & Unverified-URL Penalty:** Prevents claiming a decisive winner when two subnets score within `1.5` points, and deducts points for unverified URLs outside retrieved signals.
-- **69/69 Automated CI Tests:** Expanded `tests/test_invariants.py` and `tests/test_router.py` covering all freshness boundaries, URL scheme safety, XSS escaping, retry recovery, and benchmark ledger validation.
+- **Arena <= 1.5-pt Near-Tie Guard & Unverified-URL Penalty:** Prevents claiming a decisive winner when two subnets score within `<= 1.5` points, and deducts points for unverified URLs outside retrieved signals.
+- **70/70 Automated CI Tests:** Expanded `tests/test_invariants.py` and `tests/test_router.py` covering all freshness boundaries, exact `1.5`-pt Near-Tie boundary, URL scheme safety, XSS escaping, retry recovery, and benchmark ledger validation.
 - **Separate Executive Pitch & Demo Videos:** Distinct `submesh_pitch.mp4` (82.4s) and `submesh_demo.mp4` (117.6s) assets uploaded alongside 4 refreshed UI screenshots.
 
 ---
