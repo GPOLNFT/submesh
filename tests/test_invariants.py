@@ -23,7 +23,12 @@ from pipeline.schemas import (
     SubnetTelemetry,
 )
 from pipeline.scoring import classify_signal_freshness, score_arena_strategy
-from pipeline.workflow import _build_cost_summary, _reconcile_brief_cited_urls, run_submesh_pipeline
+from pipeline.workflow import (
+    _build_cost_summary,
+    _reconcile_brief_cited_urls,
+    _resolve_arena_winner_label,
+    run_submesh_pipeline,
+)
 from subnets.desearch_sn22 import _clean_url
 from subnets.router import MultiSubnetRouter
 from ui.components import status_pill
@@ -315,3 +320,12 @@ def test_benchmark_runs_ledger_is_honest_and_complete() -> None:
     assert all(r["evidence_status"] == "verified_live" and r["signals_count"] == 6 for r in runs)
     assert any(r["errors"] for r in runs)  # Honest error reporting preserved
     assert any(r["sn4_score"] is not None and r["sn118_score"] is not None for r in runs)
+
+
+def test_arena_near_tie_boundary_at_exactly_1_5_points() -> None:
+    tie_label = _resolve_arena_winner_label(4, "Sybil Hub", 86.3, 118, "HeyDitto", 87.8)
+    assert tie_label.startswith("Near-Tie")
+    assert "within 1.5 pts" in tie_label
+
+    decisive_label = _resolve_arena_winner_label(4, "Sybil Hub", 86.2, 118, "HeyDitto", 87.8)
+    assert decisive_label == "SN118 (HeyDitto)"

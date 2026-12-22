@@ -120,6 +120,33 @@ def _reconcile_brief_cited_urls(brief: CampaignBrief, signals: list[SearchSignal
     return brief.model_copy(update={"cited_urls": [], "related_urls": related_urls})
 
 
+def _resolve_arena_winner_label(
+    primary_netuid: int,
+    primary_subnet: str,
+    p_total: float,
+    secondary_netuid: int,
+    secondary_subnet: str,
+    s_total: float,
+) -> str:
+    """Resolve Arena winner label, enforcing a 1.5-point Near-Tie margin."""
+    if p_total >= 0 and s_total >= 0:
+        if round(abs(p_total - s_total), 4) <= 1.5:
+            return (
+                f"Near-Tie (SN{primary_netuid} {p_total:.1f} vs "
+                f"SN{secondary_netuid} {s_total:.1f} within 1.5 pts)"
+            )
+        return (
+            f"SN{primary_netuid} ({primary_subnet})"
+            if p_total > s_total
+            else f"SN{secondary_netuid} ({secondary_subnet})"
+        )
+    if p_total >= 0:
+        return f"Only SN{primary_netuid} ({primary_subnet}) succeeded"
+    if s_total >= 0:
+        return f"Only SN{secondary_netuid} ({secondary_subnet}) succeeded"
+    return ""
+
+
 def _parse_brief_strict(raw_text: str) -> CampaignBrief:
     """Parse and Pydantic-validate LLM JSON output; raises ValueError on invalid structure."""
     cleaned = raw_text.strip()
@@ -396,28 +423,14 @@ def run_submesh_pipeline(
 
             p_total = arena_result.primary_score.total_score if arena_result.primary_score else -1.0
             s_total = arena_result.secondary_score.total_score if arena_result.secondary_score else -1.0
-            if p_total >= 0 and s_total >= 0:
-                if abs(p_total - s_total) <= 1.5:
-                    arena_result.recommended_winner = (
-                        f"Near-Tie (SN{arena_result.primary_netuid} {p_total:.1f} vs "
-                        f"SN{arena_result.secondary_netuid} {s_total:.1f} within 1.5 pts)"
-                    )
-                else:
-                    arena_result.recommended_winner = (
-                        f"SN{arena_result.primary_netuid} ({arena_result.primary_subnet})"
-                        if p_total > s_total
-                        else f"SN{arena_result.secondary_netuid} ({arena_result.secondary_subnet})"
-                    )
-            elif p_total >= 0:
-                arena_result.recommended_winner = (
-                    f"Only SN{arena_result.primary_netuid} ({arena_result.primary_subnet}) succeeded"
-                )
-            elif s_total >= 0:
-                arena_result.recommended_winner = (
-                    f"Only SN{arena_result.secondary_netuid} ({arena_result.secondary_subnet}) succeeded"
-                )
-            else:
-                arena_result.recommended_winner = ""
+            arena_result.recommended_winner = _resolve_arena_winner_label(
+                arena_result.primary_netuid,
+                arena_result.primary_subnet,
+                p_total,
+                arena_result.secondary_netuid,
+                arena_result.secondary_subnet,
+                s_total,
+            )
 
     # Stage 3: Generative Visual Asset (SN118 HeyDitto / Legacy Corcel)
     visual_asset = None
