@@ -20,3 +20,15 @@ Measured live across 6 distinct industry prompts on 2026-12-22 16:17:06 UTC usin
 | ShipGuard | verified_live | 6 | 2 / 0 | 88.9 | N/A | Only SN4 (Sybil Hub (Targon)) succeeded | 37.6s | $0.000000 (3 unknown) | Arena SN118 (HeyDitto) failed: HeyDitto (SN118) returned empty completion text. |
 | ClinicSync | verified_live | 6 | 6 / 0 | 83.1 | 78.2 | SN4 (Sybil Hub (Targon)) | 29.7s | $0.000484 (2 unknown) | None |
 | FleetVolt | verified_live | 6 | 4 / 0 | 89.5 | 85.7 | SN4 (Sybil Hub (Targon)) | 22.6s | $0.000530 (2 unknown) | None |
+
+## Single-LLM Baseline vs SubMesh (3 Live Scenarios)
+
+Measured live on Dec 22, 2026 by running the exact same 3 business prompts through a standalone `SN4` call (no web search, no URL verification, no second subnet) versus the full SubMesh workflow:
+
+| Scenario | Single-LLM Emitted URLs | Single-LLM Live HTTP-200 | SubMesh Verified HTTP-200 | SubMesh Cited & Verified | Dual-AI Second Opinion |
+| --- | --- | --- | --- | --- | --- |
+| PulseDesk AI | 5 URLs (5.4s) | 3 / 5 (2 dead/unverified) | 6 / 6 (100%) | 6 / 6 | Yes (SN4 91.9 vs SN118 52.0) |
+| FinLedger | 8 URLs (5.9s) | 6 / 8 (2 dead/unverified) | 6 / 6 (100%) | 6 / 6 | Yes (SN118 87.8 vs SN4 86.3) |
+| ClinicSync | 0 URLs (5.4s) | 0 / 0 (zero sources) | 6 / 6 (100%) | 6 / 6 | Yes (SN4 83.1 vs SN118 78.2) |
+| **Total** | **13 URLs** | **9 / 13 (4 dead, 1 empty)** | **18 / 18 (100%)** | **18 / 18 (0 dead)** | **3 / 3 Dual-Subnet Runs** |
+

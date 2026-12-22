@@ -3,14 +3,18 @@
 [![SubMesh CI](https://github.com/GPOLNFT/submesh/actions/workflows/ci.yml/badge.svg)](https://github.com/GPOLNFT/submesh/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-teal.svg)](./LICENSE)
 
-**Ask one business question and get an action plan backed by live market sources, compared side by side across independent Bittensor subnets, with every speed and cost recorded.**
+**Ask one business question and get a launch plan backed by verified market links, two competing Bittensor AIs, and automatic backup routing.**
 
-Single AI chats often invent outdated strategy advice without showing where facts came from or giving you a backup when an API goes down. **SubMesh** gathers real dated web and community evidence (`SN22` DeSearch when funded, with an automatic `$0.00` public HN + GitHub web index fallback), runs **SN4** and **SN118** side-by-side in Subnet Arena, verifies Bittensor block state on **SN19 Blockmachine** free JSON-RPC, supports sequential failover across configured `SN64` and `SN19` LLM routes, and exports a clean PDF, HTML, or Markdown brief with an auditable execution trail.
+Single AI chats guess answers from memory, invent dead links, and stall when one provider slows down. **SubMesh** turns one business prompt into a source-backed action plan for startup founders, product teams, and lean agencies:
+
+- **Real Market Proof First:** Pulls live web and community signals (`SN22` DeSearch when funded, or `$0.00` HTTP-200 verified HN and GitHub search) before AI writes a word.
+- **Two Independent Bittensor AIs:** Sends the same brief to **SN4 (Sybil Hub)** and **SN118 (HeyDitto)** in parallel, scores both strategies side-by-side, and switches automatically across backup routes (`SN4 -> SN118 -> SN64 -> SN19`) on failure.
+- **Zero-Key Judge Preview:** Open the live app and click **Load Live Grounded Showcase** for an instant verified run with zero API setup, or run live queries with configured keys and export **PDF**, **HTML**, or **Markdown** briefs.
 
 Built for the **2026 Bittensor Global Hackathon (HackQuest)**, **Track 3: Build with Bittensor Subnets**.
 
-- **Try It Live:** [submesh-bittensor.streamlit.app](https://submesh-bittensor.streamlit.app/)
-- **1m 58s Walkthrough Video:** [Watch Grounded Demo MP4](https://assets.hackquest.io/hackathons/projects/demoVideo/tDqayIL-2tnLHQJW4zRp7.mp4) ([Local Repo Copy](docs/demo/submesh_demo.mp4))
+- **Try It Live:** [submesh-bittensor.streamlit.app](https://submesh-bittensor.streamlit.app/) (Click **Load Live Grounded Showcase** first for instant zero-quota preview)
+- **Walkthrough & Pitch Videos:** [Grounded Demo (1m 58s)](https://assets.hackquest.io/hackathons/projects/demoVideo/tDqayIL-2tnLHQJW4zRp7.mp4) | [Executive Pitch (1m 22s)](docs/demo/submesh_pitch.mp4)
 - **HackQuest Project Page:** [hackquest.io/projects/SubMesh](https://www.hackquest.io/projects/SubMesh)
 
 ---
@@ -85,7 +89,18 @@ Centralized chatbots lock you into one provider, hide sources when search fails,
 | **Search Wrappers (Perplexity)** | Web links only | Single synthesis pass | No cross-provider failover | Opaque per-query cost |
 | **SubMesh (Track 3 Multi-Subnet)** | `SN22` DeSearch + Strict 402 Guard | `SN4` vs `SN118` Arena Scoring (with 1.5-pt Near-Tie Guard) | Multi-hop `SN4 -> SN118 -> SN64 -> SN19` | `Actual / Estimated / Unknown` per step |
 
-### Live 6-Scenario Empirical Scoreboard ([Full Ledger](./docs/BENCHMARK.md))
+### Single-LLM Baseline vs SubMesh (3 Live Scenarios)
+
+Measured live on Dec 22, 2026 by running 3 identical prompts (`PulseDesk AI`, `FinLedger`, `ClinicSync`) through a standalone `SN4` call without web grounding versus the full SubMesh pipeline ([Full Benchmark Ledger](./docs/BENCHMARK.md)):
+
+| Scenario | Single-LLM Emitted URLs | Single-LLM Live HTTP-200 | SubMesh Verified HTTP-200 | Dual-AI Second Opinion |
+| --- | --- | --- | --- | --- |
+| PulseDesk AI | 5 URLs (5.4s) | 3 / 5 (2 dead/unverified) | 6 / 6 (100%) | Yes (SN4 91.9 vs SN118 52.0) |
+| FinLedger | 8 URLs (5.9s) | 6 / 8 (2 dead/unverified) | 6 / 6 (100%) | Yes (SN118 87.8 vs SN4 86.3) |
+| ClinicSync | 0 URLs (5.4s) | 0 / 0 (zero sources) | 6 / 6 (100%) | Yes (SN4 83.1 vs SN118 78.2) |
+| **Total** | **13 URLs** | **9 / 13 (4 dead, 1 empty)** | **18 / 18 (0 dead)** | **3 / 3 Dual-Subnet Runs** |
+
+### Live 6-Scenario Multi-Subnet Scoreboard ([Full Ledger](./docs/BENCHMARK.md))
 
 Measured live on Dec 22, 2026 across 6 distinct industry prompts (`PulseDesk AI`, `KavaFlow`, `FinLedger`, `ShipGuard`, `ClinicSync`, `FleetVolt`) using real `SN4` + `SN118` inference and HTTP-200 verified Public Web search (`$0.001796` total measured cost, `28.7s` average latency):
 

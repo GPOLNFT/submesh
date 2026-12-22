@@ -84,6 +84,8 @@ def render_sidebar_brand(mode_label: str, runtime_keys: dict[str, str], health_m
             pill = status_pill(h.status, lbl_map.get(h.status, h.status))
         elif get_api_key(spec.env_key, runtime_keys):
             pill = status_pill("violet", "Key Set")
+        elif key == "nineteen":
+            pill = status_pill("cyan", "Free RPC")
         else:
             pill = status_pill("no_key", "Not Set")
 
