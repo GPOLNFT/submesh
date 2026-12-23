@@ -340,3 +340,38 @@ def test_single_llm_baseline_ledger_is_valid() -> None:
     assert len(scenarios) == 3
     assert all(s["submesh_verified_sources"] == 6 and s["submesh_cited_urls"] == 6 for s in scenarios)
     assert sum(s["single_llm_failed_count"] for s in scenarios) >= 1
+
+
+def test_sn64_catalog_discovery_integrates_into_live_workflow(monkeypatch: pytest.MonkeyPatch) -> None:
+    import subnets.gamma_discovery as gd
+
+    gd.clear_chutes_catalog_cache()
+    monkeypatch.setattr(
+        "pipeline.workflow.fetch_chutes_live_models",
+        lambda **kwargs: (
+            [{"Model ID": "Qwen/Qwen3.8-27B-TEE", "Pricing (USD)": "$0.10/$0.30 per 1M"}],
+            "Fetched 25 live Subnet 64 models (no API key required).",
+            42.0,
+        ),
+    )
+    monkeypatch.setattr(
+        "pipeline.workflow.fetch_public_web_signals",
+        lambda *args, **kwargs: (_sample_signals(), 12.0, "2 verified sources"),
+    )
+    res = run_submesh_pipeline(
+        CampaignRequest(
+            business_name="PulseDesk AI",
+            prompt="Support triage",
+            target_audience="SaaS leads",
+            execution_mode="live",
+            skip_web_search=True,
+            allow_public_web_fallback=True,
+            enable_arena=False,
+            enable_visuals=False,
+            verify_chain_anchor=False,
+        ),
+        runtime_keys={"SYBIL_API_KEY": ""},
+    )
+    assert "Qwen/Qwen3.8-27B-TEE" in res.sn64_catalog_summary
+    assert any(t.netuid == 64 and t.status == "live" for t in res.telemetry)
+    assert "SN64 Model Catalog" in render_markdown_report(res)

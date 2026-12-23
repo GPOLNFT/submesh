@@ -90,6 +90,11 @@ def render_markdown_report(result: SubMeshRunResult) -> str:
             if result.chain_anchor
             else []
         ),
+        *(
+            [f"- **SN64 Model Catalog:** {result.sn64_catalog_summary}"]
+            if result.sn64_catalog_summary
+            else []
+        ),
         "",
     ]
 
@@ -299,6 +304,7 @@ def render_html_report(result: SubMeshRunResult) -> str:
     <strong>Target Audience:</strong> {esc(req.target_audience)}<br />
     <strong>Stage / Budget:</strong> {esc(req.budget_note)}<br />
     <strong>Live Distinct Subnets:</strong> {esc(live_badges)}
+    {(f'<br /><strong>SN64 Model Catalog:</strong> {esc(result.sn64_catalog_summary)}' if result.sn64_catalog_summary else '')}
   </div>
   {ungrounded_html}
   {errors_html}
@@ -353,10 +359,11 @@ def render_pdf_report(result: SubMeshRunResult) -> bytes:
     pdf.multi_cell(pdf.epw, 9, _pdf_safe(f"SubMesh Brief: {req.business_name}", unicode_font_active=unicode_active))
 
     live_str = ", ".join(f"SN{n}" for n in result.distinct_live_netuids) or "None"
+    sn64_line = f"\nSN64 Model Catalog: {result.sn64_catalog_summary}" if result.sn64_catalog_summary else ""
     _body(
         f"Generated: {gen_at} | Mode: {req.execution_mode.upper()} | Evidence: {result.evidence_status.upper()}\n"
         f"Runtime: {result.total_latency_ms:.0f} ms | Cost: {result.cost_summary.display_label()} | Live Subnets: {live_str}\n"
-        f"Audience: {req.target_audience}\nStage: {req.budget_note}"
+        f"Audience: {req.target_audience}\nStage: {req.budget_note}{sn64_line}"
     )
 
     if result.evidence_status == "unavailable" and result.brief:

@@ -250,6 +250,20 @@
       "tokens_used": 2868,
       "detail": "Generated live campaign hero image via SN118.",
       "timestamp": "2026-12-22 16:49:02 UTC"
+    },
+    {
+      "step_name": "3C. SN64 Model & Pricing Catalog",
+      "subnet_name": "SN64 Chutes Catalog",
+      "netuid": 64,
+      "model_or_endpoint": "llm.chutes.ai/v1/models (keyless)",
+      "latency_ms": 653.4,
+      "status": "live",
+      "routing_path": "discovery",
+      "cost_usd": 0.0,
+      "cost_status": "actual",
+      "tokens_used": null,
+      "detail": "25 live models (e.g., google/gemma-4-26B-A4B-it-TEE at $0.04/0.146 per 1M)",
+      "timestamp": "2026-12-23 00:18:18 UTC"
     }
   ],
   "errors": [],
@@ -278,5 +292,6 @@
     "tokens_used": null,
     "detail": "Verified Bittensor block #9,779,481 via SN19 Blockmachine free RPC.",
     "timestamp": "2026-12-22 16:50:24 UTC"
-  }
+  },
+  "sn64_catalog_summary": "25 live models (e.g., google/gemma-4-26B-A4B-it-TEE at $0.04/0.146 per 1M)"
 }

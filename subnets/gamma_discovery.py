@@ -12,6 +12,14 @@ from config import TAOSTATS_BASE_URL
 FINNEY_PUBLIC_RPC = "https://bittensor-finney.api.onfinality.io/public"
 SN19_BLOCKMACHINE_RPC = "https://rpc.blockmachine.io/"
 CHUTES_MODELS_URL = "https://llm.chutes.ai/v1/models"
+_CHUTES_CACHE_TTL = 600.0
+_CHUTES_CATALOG_CACHE: tuple[float, list[dict[str, Any]], str] | None = None
+
+
+def clear_chutes_catalog_cache() -> None:
+    """Reset the in-memory SN64 model catalog cache."""
+    global _CHUTES_CATALOG_CACHE
+    _CHUTES_CATALOG_CACHE = None
 
 
 def fetch_finney_chain_status(
@@ -92,9 +100,16 @@ def fetch_sn19_blockmachine_status(
 def fetch_chutes_live_models(
     *,
     timeout_seconds: float = 10.0,
+    use_cache: bool = True,
     transport: httpx.BaseTransport | None = None,
 ) -> tuple[list[dict[str, Any]], str, float]:
     """Fetch public live open-weight models and pricing currently hosted on Subnet 64 (Chutes)."""
+    global _CHUTES_CATALOG_CACHE
+    if use_cache and transport is None and _CHUTES_CATALOG_CACHE is not None:
+        ts, cached_rows, cached_msg = _CHUTES_CATALOG_CACHE
+        if (time.monotonic() - ts) <= _CHUTES_CACHE_TTL and cached_rows:
+            return list(cached_rows), cached_msg, 0.2
+
     started = time.perf_counter()
     try:
         with httpx.Client(timeout=timeout_seconds, transport=transport) as client:
@@ -121,7 +136,10 @@ def fetch_chutes_live_models(
                     "Pricing (USD)": price_str,
                 }
             )
-        return rows, f"Fetched {len(rows)} live Subnet 64 models (no API key required).", elapsed_ms
+        msg = f"Fetched {len(rows)} live Subnet 64 models (no API key required)."
+        if use_cache and transport is None and rows:
+            _CHUTES_CATALOG_CACHE = (time.monotonic(), list(rows), msg)
+        return rows, msg, elapsed_ms
     except Exception as exc:
         elapsed_ms = round((time.perf_counter() - started) * 1000.0, 1)
         return [], f"Chutes model catalog failed: {exc}", elapsed_ms

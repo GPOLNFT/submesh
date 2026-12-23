@@ -19,7 +19,7 @@ from pipeline.schemas import (
 from pipeline.scoring import _signal_url_matched, score_arena_strategy
 from subnets.corcel_media import generate_campaign_visual
 from subnets.desearch_sn22 import fetch_live_intelligence
-from subnets.gamma_discovery import fetch_sn19_blockmachine_status
+from subnets.gamma_discovery import fetch_chutes_live_models, fetch_sn19_blockmachine_status
 from subnets.public_web import fetch_public_web_signals
 from subnets.router import MultiSubnetRouter, RouterExecutionError
 
@@ -472,6 +472,28 @@ def run_submesh_pipeline(
         )
         telemetry.append(chain_anchor_tel)
 
+    # Stage 3C: Keyless SN64 Chutes Live Model & Pricing Catalog Discovery
+    sn64_summary = ""
+    if req.execution_mode == "live":
+        cat_rows, cat_msg, cat_ms = fetch_chutes_live_models(timeout_seconds=min(req.timeout_seconds, 8.0))
+        if cat_rows:
+            sample = cat_rows[0]
+            sn64_summary = f"{len(cat_rows)} live models (e.g., {sample.get('Model ID', '')} at {sample.get('Pricing (USD)', 'n/a')})"
+        telemetry.append(
+            SubnetTelemetry(
+                step_name="3C. SN64 Model & Pricing Catalog",
+                subnet_name="SN64 Chutes Catalog",
+                netuid=64,
+                model_or_endpoint="llm.chutes.ai/v1/models (keyless)",
+                latency_ms=cat_ms,
+                status="live" if cat_rows else "error",
+                routing_path="discovery",
+                cost_usd=0.0,
+                cost_status="actual",
+                detail=sn64_summary or cat_msg,
+            )
+        )
+
     total_ms = round((time.perf_counter() - started) * 1000.0, 1)
     distinct_live = sorted(
         {
@@ -494,4 +516,5 @@ def run_submesh_pipeline(
         cost_summary=_build_cost_summary(telemetry),
         distinct_live_netuids=distinct_live,
         chain_anchor=chain_anchor_tel,
+        sn64_catalog_summary=sn64_summary,
     )

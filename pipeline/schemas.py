@@ -166,3 +166,4 @@ class SubMeshRunResult(BaseModel):
     cost_summary: CostSummary = Field(default_factory=CostSummary)
     distinct_live_netuids: list[int] = Field(default_factory=list)
     chain_anchor: SubnetTelemetry | None = None
+    sn64_catalog_summary: str = ""
